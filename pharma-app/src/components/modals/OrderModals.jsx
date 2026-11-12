@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { B } from '../../theme.js';
 import api from '../../api/axios';
+import { getCategoryGstRate } from '../../utils/gst.js';
 
 export function NewOrderModal({ onClose }) {
     const [retailer, setRetailer] = useState("");
@@ -55,14 +56,11 @@ export function NewOrderModal({ onClose }) {
                 </div>
 
                 <div style={{ padding: "16px 20px" }}>
-                    {/* Retailer select */}
+                    {/* Retailer input */}
                     <div style={{ marginBottom: 14 }}>
                         <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Retailer *</label>
-                        <select value={retailer} onChange={e => setRetailer(e.target.value)}
-                            style={{ width: "100%", height: 34, border: `1px solid ${error?.includes('Credit Limit') ? B.red : B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                            <option value="">Select retailer…</option>
-                            {retailersList.map(r => <option key={r._id} value={r._id}>{r.name} — {r.city} (Limit: ₹{r.creditLimit})</option>)}
-                        </select>
+                        <input type="text" value={retailer} onChange={e => setRetailer(e.target.value)} placeholder="e.g. Apollo Pharmacy, Aditya medical store"
+                            style={{ width: "100%", height: 34, border: `1px solid ${error?.includes('Credit Limit') ? B.red : B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                     </div>
 
                     {/* Items */}
@@ -88,11 +86,8 @@ export function NewOrderModal({ onClose }) {
                                     {items.map((it, i) => (
                                         <tr key={i} style={{ borderBottom: i < items.length - 1 ? `1px solid ${B.border}` : "none" }}>
                                             <td style={{ padding: "6px 8px" }}>
-                                                <select value={it.product} onChange={e => updateItem(i, "product", e.target.value)}
-                                                    style={{ width: "100%", height: 30, border: `1px solid ${B.border}`, borderRadius: 6, fontSize: 11, padding: "0 6px", background: B.white, fontFamily: "inherit" }}>
-                                                    <option value="">Select…</option>
-                                                    {inventoryList.map(inv => <option key={inv._id} value={inv._id}>{inv.name} (Qty: {inv.totalQty})</option>)}
-                                                </select>
+                                                <input type="text" value={it.product} onChange={e => updateItem(i, "product", e.target.value)} placeholder="Product Name"
+                                                    style={{ width: "100%", height: 30, border: `1px solid ${B.border}`, borderRadius: 6, fontSize: 11, padding: "0 6px", background: B.white, fontFamily: "inherit", boxSizing: "border-box" }} />
                                             </td>
                                             <td style={{ padding: "6px 8px" }}>
                                                 <input type="number" value={it.qty} onChange={e => updateItem(i, "qty", e.target.value)} placeholder="0"
@@ -146,13 +141,25 @@ export function NewOrderModal({ onClose }) {
                             try {
                                 setLoading(true);
                                 setError(null);
-                                const body = {
-                                    retailerId: retailer,
-                                    items: items.map(it => ({
-                                        productId: it.product,
+                                const matchedRetailer = retailersList.find(r => r._id === retailer || r.name?.toLowerCase() === retailer?.trim().toLowerCase());
+                                const finalRetailerId = matchedRetailer ? matchedRetailer._id : retailer;
+
+                                const finalItems = items.map(it => {
+                                    const matched = inventoryList.find(inv => inv._id === it.product || inv.name?.toLowerCase() === it.product?.trim().toLowerCase());
+                                    const prodObj = matched?.productId || matched;
+                                    const finalProdId = prodObj?._id || prodObj || it.product;
+                                    const prodGst = prodObj?.gstRate || getCategoryGstRate(prodObj?.category, prodObj?.tradeName);
+                                    return {
+                                        productId: finalProdId,
                                         qtyOrdered: parseInt(it.qty, 10),
-                                        rate: parseFloat(it.rate)
-                                    })),
+                                        rate: parseFloat(it.rate || (matched?.ptr) || 0),
+                                        gstRate: prodGst
+                                    };
+                                });
+
+                                const body = {
+                                    retailerId: finalRetailerId,
+                                    items: finalItems,
                                     paymentMode: "Credit"
                                 };
                                 const res = await api.post('/orders', body);
@@ -203,10 +210,8 @@ export function UpdateOrderStatusModal({ orderId, currentStatus, onClose }) {
                 <div style={{ padding: "16px 20px" }}>
                     <div style={{ marginBottom: 14 }}>
                         <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Order Status *</label>
-                        <select value={status} onChange={e => setStatus(e.target.value)}
-                            style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                            {validStatuses.map(s => <option key={s} value={s}>{s}</option>)}
-                        </select>
+                        <input type="text" value={status} onChange={e => setStatus(e.target.value)} placeholder="e.g. Confirmed, Processing, Dispatched, Delivered"
+                            style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                     </div>
 
                     {error && (
@@ -241,6 +246,8 @@ export function UpdateOrderStatusModal({ orderId, currentStatus, onClose }) {
 
 
 export function ViewOrderModal({ order, autoPrint, onClose }) {
+    const [copied, setCopied] = useState(false);
+
     useEffect(() => {
         if (autoPrint) {
             setTimeout(() => window.print(), 100);
@@ -249,9 +256,30 @@ export function ViewOrderModal({ order, autoPrint, onClose }) {
 
     if (!order) return null;
 
+    const shipping = order.shippingAddress || (order.retailerId?.addressLine1 ? {
+        shopName: order.retailerId.shopName || order.retailerId.name,
+        addressLine1: order.retailerId.addressLine1,
+        addressLine2: order.retailerId.addressLine2,
+        city: order.retailerId.city,
+        state: order.retailerId.state,
+        pinCode: order.retailerId.pinCode,
+        deliveryPhone: order.retailerId.deliveryPhone
+    } : null);
+
+    const formattedAddress = shipping
+        ? `${shipping.shopName || order.retailerId?.name || ''}\n${shipping.addressLine1 || ''}${shipping.addressLine2 ? ', ' + shipping.addressLine2 : ''}\n${shipping.city || ''} - ${shipping.pinCode || ''}, ${shipping.state || ''}\nContact: ${shipping.deliveryPhone || ''}`.trim()
+        : (order.retailerId ? `${order.retailerId.name}, ${order.retailerId.city}` : '');
+
+    const handleCopyAddress = () => {
+        if (!formattedAddress) return;
+        navigator.clipboard.writeText(formattedAddress);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+    };
+
     return (
         <div className="print-modal-overlay" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", justifyContent: "center", alignItems: "flex-start", zIndex: 1000, overflowY: "auto", padding: 20 }}>
-            <div className="print-modal-content" style={{ background: B.white, width: "100%", maxWidth: 800, padding: 40, borderRadius: 8, boxShadow: "0 10px 30px rgba(0,0,0,0.2)" }}>
+            <div className="print-modal-content" style={{ background: B.white, width: "100%", maxWidth: 840, padding: 40, borderRadius: 8, boxShadow: "0 10px 30px rgba(0,0,0,0.2)" }}>
                 <div className="no-print" style={{ display: "flex", justifyContent: "flex-end", marginBottom: 20, gap: 10 }}>
                     <button onClick={() => window.print()} style={{ padding: "8px 16px", background: B.navy, color: B.white, border: "none", borderRadius: 6, cursor: "pointer", display: "flex", alignItems: "center", gap: 5 }}><i className="ti ti-printer" /> Print Invoice</button>
                     <button onClick={onClose} style={{ padding: "8px 16px", background: B.surface, border: `1px solid ${B.border}`, borderRadius: 6, cursor: "pointer" }}>Close</button>
@@ -269,53 +297,173 @@ export function ViewOrderModal({ order, autoPrint, onClose }) {
                     </div>
                 </div>
 
-                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 30 }}>
+                {/* Bill To & Delivery Address Section */}
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1.2fr", gap: 20, marginBottom: 25, padding: 16, background: "#F8FAFC", borderRadius: 8, border: `1px solid ${B.border}` }}>
                     <div>
-                        <h3 style={{ margin: "0 0 10px 0", fontSize: 14, color: B.textSecondary, textTransform: "uppercase" }}>Bill To</h3>
-                        <p style={{ margin: 0, fontWeight: 600 }}>{order.retailerId?.name || "Unknown Retailer"}</p>
-                        <p style={{ margin: "5px 0 0 0", color: B.textSecondary }}>{order.retailerId?.city || "Unknown City"}</p>
+                        <h3 style={{ margin: "0 0 8px 0", fontSize: 13, color: B.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 }}>Bill To</h3>
+                        <p style={{ margin: 0, fontWeight: 600, fontSize: 15 }}>{order.retailerId?.name || "Unknown Retailer"}</p>
+                        <p style={{ margin: "4px 0 0 0", color: B.textSecondary, fontSize: 13 }}>{order.retailerId?.city || "Unknown City"}</p>
+                        <p style={{ margin: "12px 0 0 0", color: B.textSecondary, fontSize: 13 }}>Status: <strong style={{ color: B.navy }}>{order.status}</strong></p>
+                        <p style={{ margin: "4px 0 0 0", color: B.textSecondary, fontSize: 13 }}>Payment Mode: <strong>{order.paymentMode}</strong></p>
                     </div>
-                    <div style={{ textAlign: "right" }}>
-                        <p style={{ margin: 0, color: B.textSecondary }}>Status: <strong>{order.status}</strong></p>
-                        <p style={{ margin: "5px 0 0 0", color: B.textSecondary }}>Payment: {order.paymentMode}</p>
+
+                    <div style={{ borderLeft: `1px solid ${B.border}`, paddingLeft: 20 }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                            <h3 style={{ margin: 0, fontSize: 13, color: B.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, display: "flex", alignItems: "center", gap: 6 }}>
+                                <i className="ti ti-map-pin" style={{ color: "#16a34a" }} /> Delivery Address
+                            </h3>
+                            {formattedAddress && (
+                                <button
+                                    onClick={handleCopyAddress}
+                                    type="button"
+                                    className="no-print"
+                                    style={{
+                                        fontSize: 12,
+                                        padding: "4px 10px",
+                                        borderRadius: 6,
+                                        border: `1px solid ${copied ? "#16a34a" : B.border}`,
+                                        background: copied ? "#dcfce7" : B.white,
+                                        color: copied ? "#15803d" : B.navy,
+                                        cursor: "pointer",
+                                        display: "flex",
+                                        alignItems: "center",
+                                        gap: 5,
+                                        fontWeight: 500,
+                                        transition: "all 0.2s ease"
+                                    }}
+                                    title="Copy delivery address for courier or dispatch team"
+                                >
+                                    <i className={copied ? "ti ti-check" : "ti ti-copy"} />
+                                    {copied ? "Address Copied!" : "Copy Address"}
+                                </button>
+                            )}
+                        </div>
+
+                        {shipping ? (
+                            <div style={{ fontSize: 13, lineHeight: 1.5, color: B.textPrimary }}>
+                                <p style={{ margin: 0, fontWeight: 600, color: B.navyMid }}>📍 {shipping.shopName || order.retailerId?.name}</p>
+                                <p style={{ margin: "2px 0 0 0" }}>{shipping.addressLine1}{shipping.addressLine2 ? `, ${shipping.addressLine2}` : ""}</p>
+                                <p style={{ margin: "2px 0 0 0" }}>{shipping.city} - {shipping.pinCode}, {shipping.state}</p>
+                                {shipping.deliveryPhone && (
+                                    <p style={{ margin: "5px 0 0 0", color: B.textSecondary, display: "flex", alignItems: "center", gap: 5 }}>
+                                        📞 <strong>{shipping.deliveryPhone}</strong>
+                                    </p>
+                                )}
+                            </div>
+                        ) : (
+                            <p style={{ margin: 0, fontSize: 13, color: B.textSecondary, fontStyle: "italic" }}>
+                                Direct delivery to registered premises ({order.retailerId?.city || "City"})
+                            </p>
+                        )}
                     </div>
                 </div>
 
-                <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 30 }}>
-                    <thead>
-                        <tr style={{ borderBottom: `1px solid ${B.border}` }}>
-                            <th style={{ padding: 10, textAlign: "left", color: B.textSecondary, fontWeight: 500 }}>Product</th>
-                            <th style={{ padding: 10, textAlign: "left", color: B.textSecondary, fontWeight: 500 }}>Batch</th>
-                            <th style={{ padding: 10, textAlign: "right", color: B.textSecondary, fontWeight: 500 }}>Qty</th>
-                            <th style={{ padding: 10, textAlign: "right", color: B.textSecondary, fontWeight: 500 }}>Rate</th>
-                            <th style={{ padding: 10, textAlign: "right", color: B.textSecondary, fontWeight: 500 }}>Amount</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {order.items?.map((item, i) => (
-                            <tr key={i} style={{ borderBottom: `1px solid ${B.border}` }}>
-                                <td style={{ padding: 10 }}>{item.productId?.tradeName || "Unknown"}</td>
-                                <td style={{ padding: 10 }}>{item.batchId?.batchNo || "Unknown"}</td>
-                                <td style={{ padding: 10, textAlign: "right" }}>{item.qtyOrdered}</td>
-                                <td style={{ padding: 10, textAlign: "right" }}>₹{item.rate?.toFixed(2)}</td>
-                                <td style={{ padding: 10, textAlign: "right" }}>₹{item.lineTotal?.toFixed(2)}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                {(() => {
+                    const taxableSubtotal = order.items?.reduce((sum, item) => {
+                        const qty = Number(item.qtyOrdered || item.qtySupplied || 1);
+                        const rate = Number(item.rate || 0);
+                        const discount = Number(item.discount || 0);
+                        return sum + ((rate - discount) * qty);
+                    }, 0) || 0;
 
-                <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <div style={{ width: 300 }}>
-                        <div style={{ display: "flex", justifyContent: "space-between", padding: "10px 0", borderBottom: `1px solid ${B.border}` }}>
-                            <span>Subtotal</span>
-                            <span>₹{order.totalValue?.toLocaleString('en-IN')}</span>
-                        </div>
-                        <div style={{ display: "flex", justifyContent: "space-between", padding: "15px 0", fontWeight: "bold", fontSize: 18 }}>
-                            <span>Total</span>
-                            <span>₹{order.totalValue?.toLocaleString('en-IN')}</span>
-                        </div>
-                    </div>
-                </div>
+                    const totalGst = order.items?.reduce((sum, item) => {
+                        const qty = Number(item.qtyOrdered || item.qtySupplied || 1);
+                        const rate = Number(item.rate || 0);
+                        const discount = Number(item.discount || 0);
+                        const taxable = (rate - discount) * qty;
+                        const lineTotal = Number(item.lineTotal || 0);
+                        if (lineTotal > taxable) {
+                            return sum + (lineTotal - taxable);
+                        }
+                        const gstRate = (item.gstRate !== undefined && item.gstRate !== null && Number(item.gstRate) > 0)
+                            ? Number(item.gstRate)
+                            : (item.productId?.gstRate && Number(item.productId.gstRate) > 0
+                                ? Number(item.productId.gstRate)
+                                : getCategoryGstRate(item.productId?.category, item.productId?.tradeName));
+                        return sum + (taxable * gstRate / 100);
+                    }, 0) || 0;
+
+                    const cgst = totalGst / 2;
+                    const sgst = totalGst / 2;
+                    const grandTotal = order.totalValue || (taxableSubtotal + totalGst);
+
+                    return (
+                        <>
+                            <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 25 }}>
+                                <thead>
+                                    <tr style={{ borderBottom: `1px solid ${B.border}`, background: "#F8FAFC" }}>
+                                        <th style={{ padding: "10px 12px", textAlign: "left", color: B.textSecondary, fontWeight: 600, fontSize: 12 }}>Product</th>
+                                        <th style={{ padding: "10px 12px", textAlign: "left", color: B.textSecondary, fontWeight: 600, fontSize: 12 }}>Batch</th>
+                                        <th style={{ padding: "10px 12px", textAlign: "right", color: B.textSecondary, fontWeight: 600, fontSize: 12 }}>Qty</th>
+                                        <th style={{ padding: "10px 12px", textAlign: "right", color: B.textSecondary, fontWeight: 600, fontSize: 12 }}>Rate (₹)</th>
+                                        <th style={{ padding: "10px 12px", textAlign: "center", color: B.textSecondary, fontWeight: 600, fontSize: 12 }}>GST</th>
+                                        <th style={{ padding: "10px 12px", textAlign: "right", color: B.textSecondary, fontWeight: 600, fontSize: 12 }}>Amount (₹)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {order.items?.map((item, i) => {
+                                        const qty = Number(item.qtyOrdered || item.qtySupplied || 1);
+                                        const rate = Number(item.rate || 0);
+                                        const discount = Number(item.discount || 0);
+                                        const taxable = (rate - discount) * qty;
+                                        const gstRate = (item.gstRate !== undefined && item.gstRate !== null && Number(item.gstRate) > 0)
+                                            ? Number(item.gstRate)
+                                            : (item.productId?.gstRate && Number(item.productId.gstRate) > 0
+                                                ? Number(item.productId.gstRate)
+                                                : (item.lineTotal && item.lineTotal > taxable
+                                                    ? Math.round(((item.lineTotal - taxable) / taxable) * 100)
+                                                    : getCategoryGstRate(item.productId?.category, item.productId?.tradeName)));
+                                        const lineTotal = item.lineTotal || (taxable * (1 + gstRate / 100));
+
+                                        return (
+                                            <tr key={i} style={{ borderBottom: `1px solid ${B.border}` }}>
+                                                <td style={{ padding: "12px 10px", fontWeight: 500, color: B.textPrimary }}>{item.productId?.tradeName || "Unknown"}</td>
+                                                <td style={{ padding: "12px 10px", color: B.textSecondary, fontFamily: "monospace" }}>{item.batchId?.batchNo || "Unknown"}</td>
+                                                <td style={{ padding: "12px 10px", textAlign: "right", fontWeight: 500 }}>{qty}</td>
+                                                <td style={{ padding: "12px 10px", textAlign: "right", color: B.textSecondary }}>₹{rate.toFixed(2)}</td>
+                                                <td style={{ padding: "12px 10px", textAlign: "center" }}>
+                                                    <span style={{
+                                                        fontSize: 11,
+                                                        background: gstRate === 5 ? "#EFF6FF" : (gstRate === 18 ? "#F5F3FF" : "#F1F5F9"),
+                                                        color: gstRate === 5 ? "#1D4ED8" : (gstRate === 18 ? "#6D28D9" : "#475569"),
+                                                        padding: "2px 8px",
+                                                        borderRadius: 4,
+                                                        fontWeight: 600,
+                                                        border: `1px solid ${gstRate === 5 ? "#DBEAFE" : (gstRate === 18 ? "#DDD6FE" : "#E2E8F0")}`
+                                                    }}>
+                                                        {gstRate}%
+                                                    </span>
+                                                </td>
+                                                <td style={{ padding: "12px 10px", textAlign: "right", fontWeight: 600, color: B.navy }}>₹{lineTotal.toFixed(2)}</td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+
+                            <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
+                                <div style={{ width: 350, background: "#F8FAFC", padding: "16px 20px", borderRadius: 8, border: `1px solid ${B.border}` }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 13, color: B.textSecondary }}>
+                                        <span>Subtotal (Taxable Amount)</span>
+                                        <span style={{ fontWeight: 600, color: B.textPrimary }}>₹{taxableSubtotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    </div>
+                                    <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 13, color: B.textSecondary }}>
+                                        <span>CGST (Central Tax)</span>
+                                        <span style={{ fontWeight: 600, color: B.textPrimary }}>₹{cgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    </div>
+                                    <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", fontSize: 13, color: B.textSecondary }}>
+                                        <span>SGST (State Tax)</span>
+                                        <span style={{ fontWeight: 600, color: B.textPrimary }}>₹{sgst.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    </div>
+                                    <div style={{ display: "flex", justifyContent: "space-between", padding: "12px 0 4px 0", borderTop: `2px solid ${B.border}`, fontWeight: "bold", fontSize: 18, color: B.navy }}>
+                                        <span>Total (Incl. GST)</span>
+                                        <span>₹{grandTotal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </>
+                    );
+                })()}
             </div>
             
             <style dangerouslySetInnerHTML={{__html: `

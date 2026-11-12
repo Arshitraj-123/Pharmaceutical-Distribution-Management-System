@@ -81,7 +81,7 @@ export function RazorpayCheckoutButton({
 
       // Step 2: Open Razorpay modal with order_id
       const options = {
-        key: keyId,
+        key: orderData.key_id || keyId,
         amount: orderData.amount,
         currency: orderData.currency || 'INR',
         name: 'Aadya Medicine Agencies',

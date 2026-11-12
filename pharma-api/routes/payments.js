@@ -7,6 +7,8 @@ const Order = require('../models/Order');
 const OrderItem = require('../models/OrderItem');
 const Inventory = require('../models/Inventory');
 const Retailer = require('../models/Retailer');
+const Product = require('../models/Product');
+const { getGstRate } = require('../utils/gst');
 
 // Initialize Razorpay instance
 const getRazorpayInstance = () => {
@@ -75,7 +77,8 @@ const createOrderHandler = async (req, res) => {
       amount: order.amount,
       currency: order.currency,
       receipt: order.receipt,
-      status: order.status
+      status: order.status,
+      key_id: process.env.RAZORPAY_KEY_ID
     });
   } catch (err) {
     console.error('[Razorpay] Create order error:', err);
@@ -92,7 +95,8 @@ const createOrderHandler = async (req, res) => {
         currency: currency || 'INR',
         receipt: receipt || `rcpt_${Date.now()}`,
         status: 'created',
-        demo_mode: true
+        demo_mode: true,
+        key_id: process.env.RAZORPAY_KEY_ID
       });
     }
 
@@ -127,6 +131,7 @@ const verifyPaymentHandler = async (req, res) => {
       razorpay_signature: rawRazorpaySignature,
       cartItems,
       retailerId,
+      shippingAddress,
       orderMongoId
     } = req.body;
 
@@ -167,10 +172,45 @@ const verifyPaymentHandler = async (req, res) => {
     }
 
     // 4. If full pharma cart checkout payload is present, execute order fulfillment logic
-    if (cartItems && Array.isArray(cartItems) && cartItems.length > 0 && retailerId) {
-      const retailer = await Retailer.findById(retailerId);
+    if (cartItems && Array.isArray(cartItems) && cartItems.length > 0) {
+      let retailer = null;
+      const mongoose = require('mongoose');
+      if (retailerId && mongoose.Types.ObjectId.isValid(retailerId)) {
+        retailer = await Retailer.findById(retailerId);
+      }
+
       if (!retailer) {
-        return res.status(400).json({ message: 'Retailer not found.' });
+        const candidateUserId = (req.user && req.user.id) || (retailerId && mongoose.Types.ObjectId.isValid(retailerId) ? retailerId : null);
+        let userDoc = null;
+        if (candidateUserId && mongoose.Types.ObjectId.isValid(candidateUserId)) {
+          userDoc = await User.findById(candidateUserId);
+        }
+        if (userDoc && userDoc.retailerId && mongoose.Types.ObjectId.isValid(userDoc.retailerId)) {
+          retailer = await Retailer.findById(userDoc.retailerId);
+        }
+
+        if (!retailer) {
+          const shopTitle = shippingAddress?.shopName || userDoc?.shopName || userDoc?.fullName || 'Retail Partner Pharmacy';
+          const shopCity = shippingAddress?.city || userDoc?.city || 'Patna';
+          retailer = await Retailer.create({
+            name: shopTitle,
+            shopName: shopTitle,
+            city: shopCity,
+            creditLimit: 0,
+            outstandingBalance: 0,
+            status: 'Active',
+            addressLine1: shippingAddress?.addressLine1 || '',
+            addressLine2: shippingAddress?.addressLine2 || '',
+            state: shippingAddress?.state || '',
+            pinCode: shippingAddress?.pinCode || '',
+            deliveryPhone: shippingAddress?.deliveryPhone || userDoc?.phone || ''
+          });
+
+          if (userDoc) {
+            userDoc.retailerId = retailer._id;
+            await userDoc.save();
+          }
+        }
       }
 
       if (retailer.status === 'Suspended') {
@@ -182,7 +222,17 @@ const verifyPaymentHandler = async (req, res) => {
       const orderItemsToCreate = [];
 
       for (const item of cartItems) {
-        const { productId, qtyOrdered, rate, discount = 0, gstRate = 0 } = item;
+        let { productId, qtyOrdered, rate, discount = 0, gstRate } = item;
+        if (gstRate === undefined || gstRate === null || Number(gstRate) <= 0) {
+          const prodDoc = await Product.findById(productId).select('gstRate category tradeName');
+          if (prodDoc && prodDoc.gstRate !== undefined && prodDoc.gstRate > 0) {
+            gstRate = prodDoc.gstRate;
+          } else if (prodDoc) {
+            gstRate = getGstRate(prodDoc.category, prodDoc.tradeName);
+          } else {
+            gstRate = 5;
+          }
+        }
 
         const batches = await Inventory.find({ productId, qtyAvailable: { $gt: 0 } })
           .sort({ expiryDate: 1 });
@@ -230,7 +280,16 @@ const verifyPaymentHandler = async (req, res) => {
       const orderIdStr = `ORD-${Date.now()}`;
       const [order] = await Order.create([{
         orderId: orderIdStr,
-        retailerId,
+        retailerId: retailer._id,
+        shippingAddress: shippingAddress || (retailer?.addressLine1 ? {
+          shopName: retailer.shopName || retailer.name,
+          addressLine1: retailer.addressLine1,
+          addressLine2: retailer.addressLine2,
+          city: retailer.city,
+          state: retailer.state,
+          pinCode: retailer.pinCode,
+          deliveryPhone: retailer.deliveryPhone
+        } : undefined),
         totalValue,
         paymentMode: 'Online',
         razorpayPaymentId: payment_id,

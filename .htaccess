@@ -1,0 +1,28 @@
+﻿<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # 1. Forward /api/ requests to the native PHP proxy bridge (bypasses LiteSpeed [P] 503 error)
+  RewriteRule ^api/(.*)$ /api_proxy.php?__api_path=$1 [QSA,L]
+  RewriteRule ^socket.io/(.*)$ http://127.0.0.1:3000/socket.io/$1 [P,L]
+
+  # 2. Allow direct access to existing files and directories
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # 3. Route /admin/ requests to the Admin SPA index
+  RewriteRule ^admin(/.*)?$ /admin/index.html [L]
+
+  # 4. Route all other frontend requests to the Retailer SPA index
+  # CRITICAL: Never rewrite /api, /socket.io, /admin, or asset files to index.html
+  RewriteCond %{REQUEST_URI} !^/api/
+  RewriteCond %{REQUEST_URI} !^/socket.io/
+  RewriteCond %{REQUEST_URI} !^/admin/
+  RewriteCond %{REQUEST_URI} !\.(js|mjs|css|png|jpg|jpeg|gif|svg|webp|avif|ico|woff|woff2|ttf|eot|json|map|php)$ [NC]
+  RewriteRule ^ index.html [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header unset Cross-Origin-Opener-Policy
+</IfModule>

@@ -4,6 +4,7 @@ pharma-retailer/
 !.env.example
 *.env
 *.zip
+*.zip.bak
 dist/
 dist.zip
 .DS_Store

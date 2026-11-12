@@ -6,6 +6,8 @@ const Order = require('../models/Order');
 const OrderItem = require('../models/OrderItem');
 const Inventory = require('../models/Inventory');
 const Retailer = require('../models/Retailer');
+const Product = require('../models/Product');
+const { getGstRate } = require('../utils/gst');
 const { body } = require('express-validator');
 const { validate } = require('../middleware/validate');
 
@@ -37,7 +39,7 @@ router.get('/my-orders', async (req, res) => {
       .populate({
         path: 'items',
         populate: [
-          { path: 'productId', select: 'tradeName sku manufacturer' },
+          { path: 'productId', select: 'tradeName sku manufacturer gstRate category' },
           { path: 'batchId', select: 'batchNo expiryDate' }
         ]
       });
@@ -60,7 +62,7 @@ router.get('/my-orders', async (req, res) => {
 router.get('/:id/track', async (req, res) => {
   try {
     const order = await Order.findById(req.params.id)
-      .select('orderId status tracking statusHistory retailerId totalValue createdAt dispatchedAt deliveredAt cancelledAt cancelReason')
+      .select('orderId status tracking statusHistory retailerId totalValue createdAt dispatchedAt deliveredAt cancelledAt cancelReason shippingAddress')
       .populate('retailerId', 'name city');
 
     if (!order) {
@@ -143,34 +145,95 @@ router.post('/:id/cancel', async (req, res) => {
 
 // 1. POST /api/orders - Create order
 router.post('/', [
-  body('retailerId').isMongoId().withMessage('Invalid retailer ID'),
+  body('retailerId').notEmpty().withMessage('Retailer is required'),
   body('items').isArray({ min: 1 }).withMessage('Order must have at least one item'),
-  body('items.*.productId').isMongoId().withMessage('Invalid product ID'),
+  body('items.*.productId').notEmpty().withMessage('Product is required'),
   body('items.*.qtyOrdered').isInt({ gt: 0 }).withMessage('Quantity must be positive'),
   body('items.*.rate').isFloat({ min: 0 }).withMessage('Rate must be non-negative'),
   body('items.*.discount').optional().isFloat({ min: 0 }),
   body('items.*.gstRate').optional().isFloat({ min: 0 })
 ], validate, async (req, res) => {
   try {
-    const { retailerId, items, paymentMode } = req.body;
+    const mongoose = require('mongoose');
+    let { retailerId, items, shippingAddress, notes, paymentMode } = req.body;
+    let retailer = null;
+    if (retailerId && mongoose.Types.ObjectId.isValid(retailerId)) {
+      retailer = await Retailer.findById(retailerId);
+    }
+    if (!retailer && retailerId && typeof retailerId === 'string') {
+      retailer = await Retailer.findOne({ name: new RegExp(`^${retailerId.trim()}$`, 'i') });
+    }
 
-    const retailer = await Retailer.findById(retailerId);
+    if (items && Array.isArray(items)) {
+      const Product = require('../models/Product');
+      for (let it of items) {
+        if (it.productId && !mongoose.Types.ObjectId.isValid(it.productId)) {
+          const prod = await Product.findOne({ tradeName: new RegExp(`^${it.productId.trim()}$`, 'i') });
+          if (prod) it.productId = prod._id;
+        }
+      }
+    }
+
     if (!retailer) {
-      throw new Error('Retailer not found');
+      const candidateUserId = (req.user && req.user.id) || (retailerId && mongoose.Types.ObjectId.isValid(retailerId) ? retailerId : null);
+      let userDoc = null;
+      if (candidateUserId && mongoose.Types.ObjectId.isValid(candidateUserId)) {
+        userDoc = await User.findById(candidateUserId);
+      }
+      if (userDoc && userDoc.retailerId && mongoose.Types.ObjectId.isValid(userDoc.retailerId)) {
+        retailer = await Retailer.findById(userDoc.retailerId);
+      }
+
+      if (!retailer) {
+        const shopTitle = shippingAddress?.shopName || userDoc?.shopName || userDoc?.fullName || (req.user?.name ? `${req.user.name} Pharmacy` : 'Authorized Pharmacy');
+        const shopCity = shippingAddress?.city || userDoc?.city || 'Patna';
+        retailer = await Retailer.create({
+          name: shopTitle,
+          shopName: shopTitle,
+          city: shopCity,
+          creditLimit: 0,
+          outstandingBalance: 0,
+          status: 'Active',
+          addressLine1: shippingAddress?.addressLine1 || '',
+          addressLine2: shippingAddress?.addressLine2 || '',
+          state: shippingAddress?.state || '',
+          pinCode: shippingAddress?.pinCode || '',
+          deliveryPhone: shippingAddress?.deliveryPhone || userDoc?.phone || ''
+        });
+
+        if (userDoc) {
+          userDoc.retailerId = retailer._id;
+          await userDoc.save();
+        }
+      }
     }
 
     if (retailer.status === 'Suspended') {
       return res.status(400).json({ message: 'Retailer is suspended.' });
     }
 
-    if (retailer.outstandingBalance >= retailer.creditLimit) {
-      return res.status(400).json({ 
-        message: 'Retailer is over their credit limit. New orders are blocked until payment is received.',
-        retailer: {
-          outstandingBalance: retailer.outstandingBalance,
-          creditLimit: retailer.creditLimit
-        }
-      });
+    if (paymentMode === 'Credit') {
+      if (retailer.status === 'Pending_KYC') {
+        return res.status(403).json({ 
+          message: 'Credit facility requires KYC verification. Your account is currently in Pending KYC status. Please submit your Drug License & GSTIN to Admin for verification, or select Online/Prepaid payment.' 
+        });
+      }
+
+      if (!retailer.creditLimit || retailer.creditLimit <= 0) {
+        return res.status(400).json({ 
+          message: 'No credit limit approved for this account. Please pay online or contact Admin to approve a credit facility.' 
+        });
+      }
+
+      if (retailer.outstandingBalance >= retailer.creditLimit) {
+        return res.status(400).json({ 
+          message: 'Retailer is over their credit limit. New orders are blocked until payment is received.',
+          retailer: {
+            outstandingBalance: retailer.outstandingBalance,
+            creditLimit: retailer.creditLimit
+          }
+        });
+      }
     }
 
     let totalValue = 0;
@@ -178,7 +241,17 @@ router.post('/', [
 
     // Calculate total and prepare FEFO allocation
     for (const item of items) {
-      const { productId, qtyOrdered, rate, discount = 0, gstRate = 0 } = item;
+      let { productId, qtyOrdered, rate, discount = 0, gstRate } = item;
+      if (gstRate === undefined || gstRate === null || Number(gstRate) <= 0) {
+        const prodDoc = await Product.findById(productId).select('gstRate category tradeName');
+        if (prodDoc && prodDoc.gstRate !== undefined && prodDoc.gstRate > 0) {
+          gstRate = prodDoc.gstRate;
+        } else if (prodDoc) {
+          gstRate = getGstRate(prodDoc.category, prodDoc.tradeName);
+        } else {
+          gstRate = 5;
+        }
+      }
       
       const batches = await Inventory.find({ productId, qtyAvailable: { $gt: 0 } })
         .sort({ expiryDate: 1 });
@@ -229,7 +302,7 @@ router.post('/', [
     let statusCode = 201;
     let message = 'Order created successfully';
 
-    if (retailer.outstandingBalance + totalValue > retailer.creditLimit) {
+    if (paymentMode === 'Credit' && (retailer.outstandingBalance + totalValue > retailer.creditLimit)) {
       status = 'Credit Hold';
       statusCode = 202;
       message = 'Order created but placed on Credit Hold due to limit breach';
@@ -239,7 +312,16 @@ router.post('/', [
     const orderIdStr = `ORD-${Date.now()}`;
     const [order] = await Order.create([{
       orderId: orderIdStr,
-      retailerId,
+      retailerId: retailer._id,
+      shippingAddress: shippingAddress || (retailer?.addressLine1 ? {
+        shopName: retailer.shopName || retailer.name,
+        addressLine1: retailer.addressLine1,
+        addressLine2: retailer.addressLine2,
+        city: retailer.city,
+        state: retailer.state,
+        pinCode: retailer.pinCode,
+        deliveryPhone: retailer.deliveryPhone
+      } : undefined),
       totalValue,
       paymentMode,
       status,
@@ -402,11 +484,11 @@ router.get('/', async (req, res) => {
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(parseInt(limit))
-      .populate('retailerId', 'name city status tier')
+      .populate('retailerId', 'name city status tier addressLine1 addressLine2 state pinCode deliveryPhone shopName gstin')
       .populate({
         path: 'items',
         populate: [
-          { path: 'productId', select: 'tradeName sku' },
+          { path: 'productId', select: 'tradeName sku gstRate category' },
           { path: 'batchId', select: 'batchNo expiryDate' }
         ]
       });

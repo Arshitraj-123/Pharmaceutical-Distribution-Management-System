@@ -63,11 +63,15 @@ export function CompanyTab({ loading, companyForm, setCompanyForm, isManager, ha
                                         </div>
                                         <div style={{ marginBottom: 12 }}>
                                             <label style={labelStyle}>State</label>
-                                            <input value={companyForm.state || ''} onChange={e => setCompanyForm({...companyForm, state: e.target.value})} style={inputStyle} />
+                                            <input value={companyForm.state || ''} onChange={e => setCompanyForm({...companyForm, state: e.target.value})} placeholder="Uttar Pradesh" style={inputStyle} />
+                                        </div>
+                                        <div style={{ marginBottom: 12 }}>
+                                            <label style={labelStyle}>Country</label>
+                                            <input value={companyForm.country || 'India'} onChange={e => setCompanyForm({...companyForm, country: e.target.value})} placeholder="India" style={inputStyle} />
                                         </div>
                                         <div style={{ marginBottom: 12 }}>
                                             <label style={labelStyle}>State Code (GST)</label>
-                                            <input value={companyForm.stateCode || ''} onChange={e => setCompanyForm({...companyForm, stateCode: e.target.value})} style={inputStyle} />
+                                            <input value={companyForm.stateCode || ''} onChange={e => setCompanyForm({...companyForm, stateCode: e.target.value})} placeholder="09" style={inputStyle} />
                                         </div>
                                     </>
                                 )}

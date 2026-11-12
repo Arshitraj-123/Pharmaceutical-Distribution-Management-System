@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 const User = require('../models/User');
 const Otp = require('../models/Otp');
@@ -82,10 +83,21 @@ const authLimiter = rateLimit({
 
 // 1. REGISTER (Direct retailer registration and account activation without 2-step OTP)
 router.post('/register', authLimiter, async (req, res) => {
-  const { fullName, email, password, empId, role, branch, storeName, city, phone } = req.body;
+  const { fullName, email, password, empId, role, branch, storeName, city, phone,
+          securityQuestion1, securityAnswer1, securityQuestion2, securityAnswer2 } = req.body;
   
-  if (!email || !password || !fullName) {
-    return res.status(400).json({ message: 'Missing required fields (Full Name, Email, and Password are required)' });
+  if (!email || !password || !fullName || typeof email !== 'string' || typeof password !== 'string' || typeof fullName !== 'string') {
+    return res.status(400).json({ message: 'Missing or invalid required fields (Full Name, Email, and Password must be valid text)' });
+  }
+
+  if (!securityQuestion1 || !securityAnswer1 || !securityQuestion2 || !securityAnswer2 ||
+      typeof securityQuestion1 !== 'string' || typeof securityAnswer1 !== 'string' ||
+      typeof securityQuestion2 !== 'string' || typeof securityAnswer2 !== 'string') {
+    return res.status(400).json({ message: 'Both security questions and answers are required as valid text' });
+  }
+
+  if (securityQuestion1 === securityQuestion2) {
+    return res.status(400).json({ message: 'Security questions must be different' });
   }
 
   const normalizedEmail = email.toLowerCase().trim();
@@ -97,6 +109,8 @@ router.post('/register', authLimiter, async (req, res) => {
     }
 
     const hashedPassword = await bcrypt.hash(password, 12);
+    const hashedAnswer1 = await bcrypt.hash(securityAnswer1.trim().toLowerCase(), 12);
+    const hashedAnswer2 = await bcrypt.hash(securityAnswer2.trim().toLowerCase(), 12);
 
     let retailerId = null;
     const userRole = role || 'Retailer';
@@ -104,9 +118,9 @@ router.post('/register', authLimiter, async (req, res) => {
       const newRetailer = await Retailer.create({
         name: storeName || (fullName + ' Pharmacy'),
         city: city || 'Patna',
-        creditLimit: 100000,
+        creditLimit: 0,
         outstandingBalance: 0,
-        status: 'Active'
+        status: 'Pending_KYC'
       });
       retailerId = newRetailer._id;
     }
@@ -121,8 +135,12 @@ router.post('/register', authLimiter, async (req, res) => {
       branch,
       retailerId,
       authProvider: 'local',
-      isVerified: true,
-      status: 'Active'
+      isVerified: false,
+      status: 'Pending_KYC',
+      securityQuestion1,
+      securityAnswer1: hashedAnswer1,
+      securityQuestion2,
+      securityAnswer2: hashedAnswer2
     });
 
     // Broadcast new retailer to Admin Dashboard
@@ -176,9 +194,9 @@ router.post('/register-verify', authLimiter, async (req, res) => {
         const newRetailer = await Retailer.create({
           name: signupData.storeName || (signupData.fullName + ' Pharmacy'),
           city: signupData.city || 'Patna',
-          creditLimit: 100000,
+          creditLimit: 0,
           outstandingBalance: 0,
-          status: 'Active'
+          status: 'Pending_KYC'
         });
         retailerId = newRetailer._id;
       }
@@ -196,7 +214,7 @@ router.post('/register-verify', authLimiter, async (req, res) => {
         profilePhoto: signupData.profilePhoto,
         authProvider: signupData.authProvider || 'local',
         isVerified: true,
-        status: 'Active'
+        status: 'Pending_KYC'
       });
 
       // Broadcast new retailer to Admin Dashboard
@@ -287,9 +305,12 @@ router.post('/resend-otp', authLimiter, async (req, res) => {
 // 2. LOGIN (Step 1: Check credentials and send OTP, or verify immediate post-signup token)
 router.post('/login', authLimiter, async (req, res) => {
   const { email, password, verificationToken } = req.body;
+  if (!email || !password || typeof email !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ message: 'Email and password are required as valid text' });
+  }
   
   try {
-    const normalizedEmail = (email || '').toLowerCase().trim();
+    const normalizedEmail = email.toLowerCase().trim();
     const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
       return res.status(401).json({ message: 'Invalid credentials' });
@@ -367,7 +388,7 @@ router.post('/login', authLimiter, async (req, res) => {
 
     // Directly issue JWT token and authenticate user without 2-step verification
     const token = await issueToken(user);
-    const populatedUser = await User.findById(user._id).populate('retailerId', 'name city status');
+    const populatedUser = await User.findById(user._id).populate('retailerId', 'name city status shopName addressLine1 addressLine2 state pinCode deliveryPhone');
 
     logAction({ user: user.email, action: 'Login successful', module: 'Auth', ipAddress: req.ip, status: 'Success' });
 
@@ -384,8 +405,18 @@ router.post('/login', authLimiter, async (req, res) => {
         profilePhoto: populatedUser.profilePhoto,
         phone: populatedUser.phone,
         address: populatedUser.address,
-        storeName: populatedUser.retailerId?.name,
-        city: populatedUser.retailerId?.city
+        storeName: populatedUser.retailerId?.name || populatedUser.shopName,
+        city: populatedUser.city || populatedUser.retailerId?.city,
+        shopName: populatedUser.shopName || populatedUser.retailerId?.shopName || populatedUser.retailerId?.name,
+        addressLine1: populatedUser.addressLine1 || populatedUser.retailerId?.addressLine1,
+        addressLine2: populatedUser.addressLine2 || populatedUser.retailerId?.addressLine2,
+        state: populatedUser.state || populatedUser.retailerId?.state,
+        pinCode: populatedUser.pinCode || populatedUser.retailerId?.pinCode,
+        deliveryPhone: populatedUser.deliveryPhone || populatedUser.phone || populatedUser.retailerId?.deliveryPhone,
+        isVerified: populatedUser.isVerified !== undefined ? populatedUser.isVerified : true,
+        status: populatedUser.status || 'Active',
+        gstin: populatedUser.retailerId?.gstin,
+        drugLicense: populatedUser.retailerId?.drugLicense
       },
       otp: '1234'
     });
@@ -457,18 +488,49 @@ router.post('/google', async (req, res) => {
         return res.status(401).json({ message: 'Account deactivated' });
       }
 
+      // PRE-HIJACKING DEFENSE:
       // If user registered with local auth and haven't linked Google yet
       if (user.authProvider === 'local' && !user.googleId) {
-        return res.status(409).json({
-          code: 'ACCOUNT_EXISTS_LINK_REQUIRED',
-          message: 'An account with this email already exists. Please verify your password to link your Google account.',
-          email: user.email
-        });
+        if (!user.isVerified) {
+          // The local account was never verified (attacker pre-registered email without ownership).
+          // Google authentication proves legitimate ownership of the email address.
+          // Wipe attacker's local credentials, reset security answers, and claim the account via Google.
+          user.googleId = sub;
+          user.authProvider = 'google';
+          user.password = undefined; // Wipe attacker's password
+          user.securityAnswer1 = undefined; // Clear untrusted answers
+          user.securityAnswer2 = undefined;
+          user.securityQuestion1 = undefined;
+          user.securityQuestion2 = undefined;
+          user.isVerified = true;
+          if (picture && !user.profilePhoto) user.profilePhoto = picture;
+          await user.save();
+          logAction({ user: user.email, action: 'Unverified local account claimed and secured via Google OAuth', module: 'Auth', ipAddress: req.ip, status: 'Success' });
+        } else {
+          // Legitimate verified local account: require password to link
+          return res.status(409).json({
+            code: 'ACCOUNT_EXISTS_LINK_REQUIRED',
+            message: 'An account with this email already exists. Please verify your password to link your Google account.',
+            email: user.email
+          });
+        }
       }
 
-      // Existing verified user: log in directly
+      // Existing user: ensure retailer store is linked
+      if (!user.retailerId) {
+        const newRetailer = await Retailer.create({
+          name: (user.fullName || 'Retailer') + ' Pharmacy',
+          city: user.city || 'Patna',
+          creditLimit: 0,
+          outstandingBalance: 0,
+          status: 'Active'
+        });
+        user.retailerId = newRetailer._id;
+        await user.save();
+      }
+
       const token = await issueToken(user);
-      const populatedUser = await User.findById(user._id).populate('retailerId', 'name city status');
+      const populatedUser = await User.findById(user._id).populate('retailerId', 'name city status shopName addressLine1 addressLine2 state pinCode deliveryPhone gstin drugLicense');
       logAction({ user: user.email, action: 'Google login successful', module: 'Auth', ipAddress: req.ip, status: 'Success' });
       return res.json({
         message: 'Login successful',
@@ -483,19 +545,29 @@ router.post('/google', async (req, res) => {
           profilePhoto: populatedUser.profilePhoto,
           phone: populatedUser.phone,
           address: populatedUser.address,
-          storeName: populatedUser.retailerId?.name,
-          city: populatedUser.retailerId?.city
+          storeName: populatedUser.retailerId?.name || populatedUser.shopName,
+          city: populatedUser.city || populatedUser.retailerId?.city,
+          shopName: populatedUser.shopName || populatedUser.retailerId?.shopName || populatedUser.retailerId?.name,
+          addressLine1: populatedUser.addressLine1 || populatedUser.retailerId?.addressLine1,
+          addressLine2: populatedUser.addressLine2 || populatedUser.retailerId?.addressLine2,
+          state: populatedUser.state || populatedUser.retailerId?.state,
+          pinCode: populatedUser.pinCode || populatedUser.retailerId?.pinCode,
+          deliveryPhone: populatedUser.deliveryPhone || populatedUser.phone || populatedUser.retailerId?.deliveryPhone,
+          isVerified: populatedUser.isVerified !== undefined ? populatedUser.isVerified : true,
+          status: populatedUser.status || 'Active',
+          gstin: populatedUser.retailerId?.gstin,
+          drugLicense: populatedUser.retailerId?.drugLicense
         }
       });
     }
 
-    // 2. NON-REGISTERED RETAILER: Direct account registration without 2-step OTP verification
+    // 2. NON-REGISTERED RETAILER: Create account with 0 credit limit & Pending_KYC status
     const newRetailer = await Retailer.create({
       name: name + ' Pharmacy',
       city: 'Patna',
-      creditLimit: 100000,
+      creditLimit: 0,
       outstandingBalance: 0,
-      status: 'Active'
+      status: 'Pending_KYC'
     });
     const retailerId = newRetailer._id;
 
@@ -518,7 +590,7 @@ router.post('/google', async (req, res) => {
     }
 
     const token = await issueToken(user);
-    const populatedUser = await User.findById(user._id).populate('retailerId', 'name city status');
+    const populatedUser = await User.findById(user._id).populate('retailerId', 'name city status shopName addressLine1 addressLine2 state pinCode deliveryPhone gstin drugLicense');
     logAction({ user: normalizedEmail, action: 'Google registration successful', module: 'Auth', ipAddress: req.ip, status: 'Success' });
 
     return res.status(201).json({
@@ -536,8 +608,18 @@ router.post('/google', async (req, res) => {
         profilePhoto: populatedUser.profilePhoto,
         phone: populatedUser.phone,
         address: populatedUser.address,
-        storeName: populatedUser.retailerId?.name,
-        city: populatedUser.retailerId?.city
+        storeName: populatedUser.retailerId?.name || populatedUser.shopName,
+        city: populatedUser.city || populatedUser.retailerId?.city,
+        shopName: populatedUser.shopName || populatedUser.retailerId?.shopName || populatedUser.retailerId?.name,
+        addressLine1: populatedUser.addressLine1 || populatedUser.retailerId?.addressLine1,
+        addressLine2: populatedUser.addressLine2 || populatedUser.retailerId?.addressLine2,
+        state: populatedUser.state || populatedUser.retailerId?.state,
+        pinCode: populatedUser.pinCode || populatedUser.retailerId?.pinCode,
+        deliveryPhone: populatedUser.deliveryPhone || populatedUser.phone || populatedUser.retailerId?.deliveryPhone,
+        isVerified: populatedUser.isVerified !== undefined ? populatedUser.isVerified : true,
+        status: populatedUser.status || 'Active',
+        gstin: populatedUser.retailerId?.gstin,
+        drugLicense: populatedUser.retailerId?.drugLicense
       }
     });
   } catch (error) {
@@ -710,37 +792,381 @@ router.put('/change-password', verifyToken, async (req, res) => {
   }
 });
 
-// 3. FORGOT PASSWORD (Request OTP)
-router.post('/forgot-password', authLimiter, async (req, res) => {
-  const { email, type } = req.body; 
-  
+// 2b. UPDATE SECURITY QUESTIONS (authenticated — account setup/settings)
+router.put('/security-questions', verifyToken, async (req, res) => {
+  const { securityQuestion1, securityAnswer1, securityQuestion2, securityAnswer2, currentPassword } = req.body;
+
+  if (!securityQuestion1 || !securityAnswer1 || !securityQuestion2 || !securityAnswer2) {
+    return res.status(400).json({ message: 'Both security questions and answers are required' });
+  }
+
+  if (securityQuestion1 === securityQuestion2) {
+    return res.status(400).json({ message: 'Security questions must be different' });
+  }
+
   try {
-    const user = await User.findOne({ email });
+    const user = await User.findById(req.user.id);
     if (!user) {
-      return res.status(404).json({ message: 'No account found with this email address' });
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    // Verify current password if provided for accounts with local credentials
+    if (currentPassword && user.password && user.authProvider !== 'google') {
+      const isMatch = await bcrypt.compare(currentPassword, user.password);
+      if (!isMatch) {
+        return res.status(401).json({ message: 'Current password is incorrect' });
+      }
+    }
+
+    const hashedAnswer1 = await bcrypt.hash(securityAnswer1.trim().toLowerCase(), 12);
+    const hashedAnswer2 = await bcrypt.hash(securityAnswer2.trim().toLowerCase(), 12);
+
+    user.securityQuestion1 = securityQuestion1;
+    user.securityAnswer1 = hashedAnswer1;
+    user.securityQuestion2 = securityQuestion2;
+    user.securityAnswer2 = hashedAnswer2;
+    await user.save();
+
+    logAction({ user: user.email, action: 'Updated security questions', module: 'Auth', ipAddress: req.ip, status: 'Success' });
+    res.json({
+      message: 'Security questions updated successfully',
+      securityQuestion1: user.securityQuestion1,
+      securityQuestion2: user.securityQuestion2
+    });
+  } catch (error) {
+    console.error('[Update Security Questions Error]', error);
+    res.status(500).json({ message: 'Server error updating security questions' });
+  }
+});
+
+// 3. FORGOT PASSWORD — Step 1: Verify Email
+router.post('/forgot-password/verify-email', authLimiter, async (req, res) => {
+  const { email } = req.body;
+  if (!email || typeof email !== 'string') {
+    return res.status(400).json({ message: 'Valid email is required' });
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+
+  try {
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user) {
+      return res.status(404).json({ message: 'No account found with this email' });
+    }
+
+    // Check account-level lockout on reset guesses
+    if (user.resetLockedUntil && user.resetLockedUntil > new Date()) {
+      const minutesRemaining = Math.ceil((user.resetLockedUntil - new Date()) / (60 * 1000));
+      return res.status(429).json({ 
+        message: `Password reset is temporarily locked. Please try again after ${minutesRemaining} minutes or contact Admin at +91 72175 21744.` 
+      });
+    }
+
+    // Detect Google accounts (no local password or Google auth provider)
+    if (user.authProvider === 'google' && !user.password) {
+      logAction({ user: normalizedEmail, action: 'Forgot password: google account detected', module: 'Auth', ipAddress: req.ip, status: 'Success' });
+      return res.json({
+        message: 'This account is registered with Google Sign-In.',
+        isGoogleAccount: true,
+        email: user.email,
+        hasSecurityQuestions: false
+      });
+    }
+
+    // Has security questions setup
+    if (user.securityQuestion1 && user.securityQuestion2) {
+      logAction({ user: normalizedEmail, action: 'Forgot password: email verified with security questions', module: 'Auth', ipAddress: req.ip, status: 'Success' });
+      return res.json({
+        message: 'Email verified',
+        email: user.email,
+        hasSecurityQuestions: true,
+        securityQuestion1: user.securityQuestion1,
+        securityQuestion2: user.securityQuestion2
+      });
+    }
+
+    // Does not have security questions: Issue Email OTP for password reset
+    const otp = generateOTP();
+    const hashedOtp = await bcrypt.hash(otp, 12);
+
+    await Otp.deleteMany({ email: normalizedEmail, forReset: true });
+    await Otp.create({
+      email: normalizedEmail,
+      otp: hashedOtp,
+      forReset: true,
+      createdAt: new Date()
+    });
+
+    try {
+      await sendOtpEmail({
+        to: normalizedEmail,
+        otp,
+        fullName: user.fullName || 'Valued Partner',
+        purpose: 'reset'
+      });
+    } catch (mailErr) {
+      console.warn('[Mailer Warning]', mailErr.message);
+    }
+
+    console.log(`\n[HOSTINGER SMTP / DEV OTP] Password Reset OTP for ${normalizedEmail}: ${otp}\n`);
+
+    logAction({ user: normalizedEmail, action: 'Forgot password: OTP dispatched', module: 'Auth', ipAddress: req.ip, status: 'Success' });
+
+    res.json({
+      message: 'A 4-digit verification code has been sent to your email.',
+      requireOtp: true,
+      email: user.email,
+      hasSecurityQuestions: false,
+      otp: process.env.DEMO_MODE !== 'false' ? otp : undefined
+    });
+  } catch (error) {
+    console.error('[Forgot Password Verify Email Error]', error);
+    res.status(500).json({ message: 'Server error during email verification' });
+  }
+});
+
+// 3a-2. FORGOT PASSWORD — Request/Resend OTP directly
+router.post('/forgot-password/send-otp', authLimiter, async (req, res) => {
+  const { email } = req.body;
+  if (!email || typeof email !== 'string') {
+    return res.status(400).json({ message: 'Valid email is required' });
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+
+  try {
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user) {
+      return res.status(404).json({ message: 'No account found with this email' });
     }
 
     const otp = generateOTP();
     const hashedOtp = await bcrypt.hash(otp, 12);
-    await Otp.create({ email, otp: hashedOtp, forLogin: false });
-    
-    // For local development: print the OTP to the terminal
-    console.log(`\n============================`);
-    console.log(`[DEV OTP - FORGOT PASSWORD]: The OTP for ${email} is: ${otp}`);
-    console.log(`============================\n`);
 
-    // In production, send OTP via SMS/Email integration here.
-    // Console logging and returning OTP in response removed for security.
+    await Otp.deleteMany({ email: normalizedEmail, forReset: true });
+    await Otp.create({
+      email: normalizedEmail,
+      otp: hashedOtp,
+      forReset: true,
+      createdAt: new Date()
+    });
 
-    // DEV MODE ONLY: returning OTP in response so it shows up in your browser console!
-    res.json({ message: 'OTP sent successfully', otp: otp });
-  } catch(error) {
-    console.error(error);
-    res.status(500).json({ message: 'Server error during forgot password' });
+    try {
+      await sendOtpEmail({
+        to: normalizedEmail,
+        otp,
+        fullName: user.fullName || 'Valued Partner',
+        purpose: 'reset'
+      });
+    } catch (mailErr) {
+      console.warn('[Mailer Warning]', mailErr.message);
+    }
+
+    console.log(`\n[HOSTINGER SMTP / DEV OTP] Password Reset OTP resent for ${normalizedEmail}: ${otp}\n`);
+
+    res.json({
+      message: 'A 4-digit verification code has been sent to your email.',
+      requireOtp: true,
+      email: user.email,
+      otp: process.env.DEMO_MODE !== 'false' ? otp : undefined
+    });
+  } catch (error) {
+    console.error('[Forgot Password Send OTP Error]', error);
+    res.status(500).json({ message: 'Failed to send verification code' });
   }
 });
 
-// 4. VERIFY OTP (Forgot Password)
+// 3a-3. FORGOT PASSWORD — Verify OTP & issue resetToken
+router.post('/forgot-password/verify-otp', authLimiter, async (req, res) => {
+  const { email, otp } = req.body;
+  if (!email || !otp || typeof email !== 'string' || typeof otp !== 'string') {
+    return res.status(400).json({ message: 'Email and 4-digit verification code are required' });
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+  const cleanOtp = otp.trim();
+
+  try {
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user) {
+      return res.status(404).json({ message: 'No account found with this email' });
+    }
+
+    const record = await Otp.findOne({ email: normalizedEmail, forReset: true }).sort({ createdAt: -1 });
+    if (!record) {
+      return res.status(400).json({ message: 'Verification code has expired or was not requested. Please try again.' });
+    }
+
+    const isMatch = await bcrypt.compare(cleanOtp, record.otp);
+    if (!isMatch) {
+      return res.status(400).json({ message: 'Invalid verification code. Please check your email and try again.' });
+    }
+
+    // OTP verified: Clean up OTP record
+    await Otp.deleteMany({ email: normalizedEmail, forReset: true });
+
+    // Generate random raw reset token (32 bytes)
+    const rawResetToken = crypto.randomBytes(32).toString('hex');
+    const hashedResetToken = crypto.createHash('sha256').update(rawResetToken).digest('hex');
+    const resetTokenExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+
+    user.resetToken = hashedResetToken;
+    user.resetTokenExpiry = resetTokenExpiry;
+    user.failedResetAttempts = 0;
+    user.resetLockedUntil = null;
+    await user.save();
+
+    logAction({ user: normalizedEmail, action: 'Forgot password: OTP verified successfully', module: 'Auth', ipAddress: req.ip, status: 'Success' });
+
+    res.json({
+      message: 'Verification code confirmed successfully',
+      resetToken: rawResetToken
+    });
+  } catch (error) {
+    console.error('[Forgot Password Verify OTP Error]', error);
+    res.status(500).json({ message: 'Server error during OTP verification' });
+  }
+});
+
+// 3b. FORGOT PASSWORD — Step 2: Verify security question answers
+router.post('/forgot-password/verify-answers', authLimiter, async (req, res) => {
+  const { email, answer1, answer2 } = req.body;
+  if (!email || !answer1 || !answer2 || typeof email !== 'string' || typeof answer1 !== 'string' || typeof answer2 !== 'string') {
+    return res.status(400).json({ message: 'Email and both answers are required as valid text' });
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+
+  try {
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user) {
+      return res.status(404).json({ message: 'No account found with this email address' });
+    }
+
+    // Check account-level lockout on security question guesses (brute-force defense)
+    if (user.resetLockedUntil && user.resetLockedUntil > new Date()) {
+      const minutesRemaining = Math.ceil((user.resetLockedUntil - new Date()) / (60 * 1000));
+      return res.status(429).json({ 
+        message: `Password reset is temporarily locked due to multiple failed security answer attempts. Please try again after ${minutesRemaining} minutes or contact Admin at +91 72175 21744.` 
+      });
+    }
+
+    if (!user.securityAnswer1 || !user.securityAnswer2) {
+      return res.status(400).json({ message: 'Security questions not set up. Contact admin at +91 72175 21744' });
+    }
+
+    const match1 = await bcrypt.compare(answer1.trim().toLowerCase(), user.securityAnswer1);
+    const match2 = await bcrypt.compare(answer2.trim().toLowerCase(), user.securityAnswer2);
+
+    if (!match1 || !match2) {
+      user.failedResetAttempts = (user.failedResetAttempts || 0) + 1;
+      let lockoutTriggered = false;
+
+      if (user.failedResetAttempts >= 3) {
+        user.resetLockedUntil = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes lockout
+        lockoutTriggered = true;
+      }
+      await user.save();
+
+      logAction({ 
+        user: normalizedEmail, 
+        action: `Forgot password: security answers mismatch (attempt ${user.failedResetAttempts})`, 
+        module: 'Auth', 
+        ipAddress: req.ip, 
+        status: 'Failed' 
+      });
+
+      if (lockoutTriggered) {
+        return res.status(403).json({ 
+          message: 'Maximum answer attempts exceeded (3/3). Password reset locked for 30 minutes. Contact admin at +91 72175 21744.' 
+        });
+      }
+
+      const attemptsRemaining = 3 - user.failedResetAttempts;
+      return res.status(400).json({ 
+        message: `Answers do not match our records. (${attemptsRemaining} attempt${attemptsRemaining === 1 ? '' : 's'} remaining before 30-minute lockout). Contact admin at +91 72175 21744.` 
+      });
+    }
+
+    // Answers match: reset lockout counters
+    user.failedResetAttempts = 0;
+    user.resetLockedUntil = null;
+
+    // Generate random raw reset token (32 bytes)
+    const rawResetToken = crypto.randomBytes(32).toString('hex');
+    // Store only SHA-256 hash in MongoDB to prevent DB leak or injection exposure
+    const hashedResetToken = crypto.createHash('sha256').update(rawResetToken).digest('hex');
+    const resetTokenExpiry = new Date(Date.now() + 15 * 60 * 1000); // 15 minutes
+
+    user.resetToken = hashedResetToken;
+    user.resetTokenExpiry = resetTokenExpiry;
+    await user.save();
+
+    logAction({ user: normalizedEmail, action: 'Forgot password: security answers verified', module: 'Auth', ipAddress: req.ip, status: 'Success' });
+
+    res.json({
+      message: 'Security answers verified successfully',
+      resetToken: rawResetToken
+    });
+  } catch (error) {
+    console.error('[Forgot Password Verify Answers Error]', error);
+    res.status(500).json({ message: 'Server error during answer verification' });
+  }
+});
+
+// 3c. FORGOT PASSWORD — Step 3: Reset password with valid token
+router.post('/forgot-password/reset', authLimiter, async (req, res) => {
+  const { email, resetToken, newPassword } = req.body;
+  if (!email || !resetToken || !newPassword || typeof email !== 'string' || typeof resetToken !== 'string' || typeof newPassword !== 'string') {
+    return res.status(400).json({ message: 'Email, reset token, and new password are required as valid text' });
+  }
+
+  const normalizedEmail = email.toLowerCase().trim();
+  // Hash the incoming raw token with SHA-256 to compare against the stored hash
+  const hashedResetToken = crypto.createHash('sha256').update(resetToken.trim()).digest('hex');
+
+  try {
+    // Strictly bind query to BOTH email, hashedResetToken, AND atomic non-expired check
+    const user = await User.findOne({ 
+      email: normalizedEmail, 
+      resetToken: hashedResetToken,
+      resetTokenExpiry: { $gt: new Date() }
+    });
+
+    if (!user) {
+      // Auto-cleanup any stale/expired tokens for this email
+      await User.updateOne(
+        { email: normalizedEmail, resetTokenExpiry: { $lte: new Date() } },
+        { $set: { resetToken: null, resetTokenExpiry: null } }
+      );
+      return res.status(401).json({ message: 'Invalid or expired reset token. Please start the process again.' });
+    }
+
+    // Validate password policy: min 8 chars, 1 uppercase, 1 number
+    if (newPassword.length < 8 || !/[A-Z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
+      return res.status(400).json({ message: 'Password must be at least 8 characters with 1 uppercase letter and 1 number' });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 12);
+    user.password = hashedPassword;
+    user.resetToken = null;
+    user.resetTokenExpiry = null;
+    user.failedResetAttempts = 0;
+    user.resetLockedUntil = null;
+    user.failedLoginAttempts = 0;
+    user.lockedUntil = null;
+    await user.save();
+
+    logAction({ user: normalizedEmail, action: 'Password reset via security questions', module: 'Auth', ipAddress: req.ip, status: 'Success' });
+
+    res.json({ message: 'Password reset successful' });
+  } catch (error) {
+    console.error('[Forgot Password Reset Error]', error);
+    res.status(500).json({ message: 'Server error during password reset' });
+  }
+});
+
+// 4. VERIFY OTP (Legacy — kept for backward compatibility)
 router.post('/verify-otp', async (req, res) => {
   const { email, otp } = req.body;
   
@@ -767,7 +1193,7 @@ router.post('/verify-otp', async (req, res) => {
   }
 });
 
-// 5. RESET PASSWORD
+// 5. RESET PASSWORD (Legacy — kept for backward compatibility)
 router.post('/reset-password', async (req, res) => {
   const { email, newPassword } = req.body;
   

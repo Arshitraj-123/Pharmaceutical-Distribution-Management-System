@@ -9,7 +9,7 @@ export function EditProfilePage({ setPage, currentUser }) {
     // Form states
     const [fullName, setFullName] = useState(currentUser?.fullName || 'Admin User');
     const [branch, setBranch] = useState(currentUser?.branch || 'Head Office');
-    const [workEmail, setWorkEmail] = useState(currentUser?.email || 'admin@adhyapharma.in');
+    const [workEmail, setWorkEmail] = useState(currentUser?.email || 'aadyamedicineagencies@gmail.com');
     const [phone, setPhone] = useState('+91 98765 43210');
     
     // Password states
@@ -150,19 +150,12 @@ export function EditProfilePage({ setPage, currentUser }) {
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Role</label>
                             <div style={{ position: 'relative' }}>
                                 <i className="ti ti-lock" style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', color: B.textMuted, fontSize: 14 }} />
-                                <select disabled style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textMuted, fontFamily: "inherit", boxSizing: "border-box", appearance: 'none', cursor: 'not-allowed' }}>
-                                    <option>{currentUser?.role || 'Operations Manager'}</option>
-                                </select>
+                                <input readOnly value={currentUser?.role || 'Operations Manager'} style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textMuted, fontFamily: "inherit", boxSizing: "border-box", cursor: 'not-allowed' }} />
                             </div>
                         </div>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Branch</label>
-                            <select value={branch} onChange={e => setBranch(e.target.value)} style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }}>
-                                <option>Head Office</option>
-                                <option>Muzaffarpur</option>
-                                <option>Gaya</option>
-                                <option>Patna South</option>
-                            </select>
+                            <input type="text" value={branch} onChange={e => setBranch(e.target.value)} placeholder="e.g. Head Office, Patna" style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                         </div>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Work Email</label>

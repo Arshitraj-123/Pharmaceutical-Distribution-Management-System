@@ -55,28 +55,15 @@ export function NewDispatchModal({ onClose }) {
                     
                     <div style={{ marginBottom: 14 }}>
                         <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Driver *</label>
-                        <select value={driver} onChange={e => setDriver(e.target.value)}
-                            style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                            <option value="">Select driver…</option>
-                            <option value="Rajan Kumar">Rajan Kumar</option>
-                            <option value="Sunil Yadav">Sunil Yadav</option>
-                            <option value="Amit Singh">Amit Singh</option>
-                            <option value="Priya Kumari">Priya Kumari</option>
-                        </select>
+                        <input type="text" value={driver} onChange={e => setDriver(e.target.value)} placeholder="e.g. Rajan Kumar, Sunil Yadav"
+                            style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                     </div>
 
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Beat (Area) *</label>
-                            <select value={beat} onChange={e => setBeat(e.target.value)}
-                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                <option value="">Select area…</option>
-                                <option value="Patna Central">Patna Central</option>
-                                <option value="Patna South">Patna South</option>
-                                <option value="Muzaffarpur">Muzaffarpur</option>
-                                <option value="Nalanda">Nalanda</option>
-                                <option value="Gaya">Gaya</option>
-                            </select>
+                            <input type="text" value={beat} onChange={e => setBeat(e.target.value)} placeholder="Saharanpur"
+                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                         </div>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Vehicle No.</label>
@@ -87,11 +74,8 @@ export function NewDispatchModal({ onClose }) {
 
                     <div style={{ marginBottom: 16 }}>
                         <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Assign Orders</label>
-                        <select value={orders} onChange={e => setOrders(e.target.value)}
-                            style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                            <option value="">Auto-assign all confirmed orders for this beat</option>
-                            <option value="manual">Manually select orders... (Coming Soon)</option>
-                        </select>
+                        <input type="text" value={orders} onChange={e => setOrders(e.target.value)} placeholder="e.g. Auto-assign all confirmed orders"
+                            style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                     </div>
 
                     <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>

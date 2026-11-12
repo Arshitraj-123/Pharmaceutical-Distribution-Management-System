@@ -43,6 +43,7 @@ const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/pharma';
 const Product = require('./models/Product');
 const Inventory = require('./models/Inventory');
 const Company = require('./models/Company');
+const { getGstRate } = require('./utils/gst');
 
 const companyNames = [
   'Aadya Medicine Agencies',
@@ -114,6 +115,7 @@ async function runSeed() {
         category: slug,
         mrp,
         ptr,
+        gstRate: getGstRate(slug, name),
         packing,
         description: `Premium quality healthcare product available at Aadya Medicine Agencies. Manufactured under strict quality standards.`,
         isNewLaunch,

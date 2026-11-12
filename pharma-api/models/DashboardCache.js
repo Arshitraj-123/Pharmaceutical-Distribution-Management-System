@@ -7,7 +7,6 @@ const DashboardCacheSchema = new mongoose.Schema({
   expiresAt: { type: Date, required: true }
 });
 
-DashboardCacheSchema.index({ cacheKey: 1 });
 DashboardCacheSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 }); // TTL Index
 
 module.exports = mongoose.model('DashboardCache', DashboardCacheSchema);

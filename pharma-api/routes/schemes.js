@@ -49,6 +49,24 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ message: 'Missing required fields' });
     }
 
+    let resolvedCompanyId = companyId;
+    const mongoose = require('mongoose');
+    const Company = require('../models/Company');
+    const Product = require('../models/Product');
+    if (!mongoose.Types.ObjectId.isValid(companyId)) {
+      let comp = await Company.findOne({ name: new RegExp(`^${companyId.trim()}$`, 'i') });
+      if (!comp) {
+        comp = await Company.create({ name: companyId.trim() });
+      }
+      resolvedCompanyId = comp._id;
+    }
+
+    let resolvedProductId = productId;
+    if (productId && !mongoose.Types.ObjectId.isValid(productId)) {
+      let prod = await Product.findOne({ tradeName: new RegExp(`^${productId.trim()}$`, 'i') });
+      resolvedProductId = prod ? prod._id : null;
+    }
+
     // Atomic increment for schemeId
     const counter = await Counter.findOneAndUpdate(
       { name: 'scheme' },
@@ -60,8 +78,8 @@ router.post('/', async (req, res) => {
 
     const newScheme = new Scheme({
       schemeId,
-      companyId,
-      productId: productId || null,
+      companyId: resolvedCompanyId,
+      productId: resolvedProductId || null,
       type,
       details: {
         buyQty: type === 'Free Goods' ? Number(buyQty) : undefined,

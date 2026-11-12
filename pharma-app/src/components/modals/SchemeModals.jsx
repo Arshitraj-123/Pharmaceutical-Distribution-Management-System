@@ -77,27 +77,18 @@ export function NewSchemeModal({ onClose }) {
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                         <div>
                             <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: B.textSecondary, marginBottom: 6 }}>Company *</label>
-                            <select value={companyId} onChange={e => setCompanyId(e.target.value)} style={{ width: "100%", padding: "8px 12px", border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 13 }}>
-                                <option value="">Select Company...</option>
-                                {companies.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
-                            </select>
+                            <input type="text" value={companyId} onChange={e => setCompanyId(e.target.value)} placeholder="e.g. Cipla, Sun Pharma" style={{ width: "100%", padding: "8px 12px", border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 13, boxSizing: "border-box" }} />
                         </div>
                         <div>
                             <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: B.textSecondary, marginBottom: 6 }}>Product (Optional)</label>
-                            <select value={productId} onChange={e => setProductId(e.target.value)} disabled={!companyId} style={{ width: "100%", padding: "8px 12px", border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 13, background: !companyId ? B.surface : B.white }}>
-                                <option value="">All Company Products</option>
-                                {products.map(p => <option key={p._id} value={p._id}>{p.tradeName}</option>)}
-                            </select>
+                            <input type="text" value={productId} onChange={e => setProductId(e.target.value)} placeholder="e.g. Paracetamol or leave blank" style={{ width: "100%", padding: "8px 12px", border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 13, boxSizing: "border-box" }} />
                         </div>
                     </div>
 
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                         <div>
                             <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: B.textSecondary, marginBottom: 6 }}>Scheme Type *</label>
-                            <select value={type} onChange={e => setType(e.target.value)} style={{ width: "100%", padding: "8px 12px", border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 13 }}>
-                                <option value="Free Goods">Free Goods</option>
-                                <option value="Discount">Discount</option>
-                            </select>
+                            <input type="text" value={type} onChange={e => setType(e.target.value)} placeholder="e.g. Free Goods, Discount" style={{ width: "100%", padding: "8px 12px", border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 13, boxSizing: "border-box" }} />
                         </div>
                         <div>
                             <label style={{ display: "block", fontSize: 12, fontWeight: 500, color: B.textSecondary, marginBottom: 6 }}>Valid Until *</label>

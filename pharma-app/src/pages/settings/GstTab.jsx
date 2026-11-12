@@ -1,6 +1,7 @@
 import { B } from '../../theme.js';
 import { Card, DataTable, StatusBadge } from '../../components/ui.jsx';
 import { CustomToggle } from './CustomToggle.jsx';
+import { CATEGORIES_LIST } from '../../utils/gst.js';
 
 export function GstTab({ gstVerified, setGstVerified, eInvoiceEnabled, setEInvoiceEnabled, apiConnected, setApiConnected, eWayBillEnabled, setEWayBillEnabled, gstrReminder, setGstrReminder, itcTracking, setItcTracking, hsnMandatory, setHsnMandatory, showToast }) {
   return (
@@ -20,19 +21,11 @@ export function GstTab({ gstVerified, setGstVerified, eInvoiceEnabled, setEInvoi
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>GST Registration Type</label>
-            <select style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-              <option>Regular Taxpayer</option>
-              <option>Composition Dealer</option>
-              <option>SEZ</option>
-            </select>
+            <input defaultValue="Regular Taxpayer" placeholder="e.g. Regular Taxpayer" style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>State of Registration</label>
-            <select defaultValue="Uttar Pradesh" style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-              <option>Uttar Pradesh</option>
-              <option>Bihar</option>
-              <option>Jharkhand</option>
-            </select>
+            <input defaultValue="Uttar Pradesh" placeholder="Uttar Pradesh" style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>PAN</label>
@@ -59,6 +52,59 @@ export function GstTab({ gstVerified, setGstVerified, eInvoiceEnabled, setEInvoi
         </div>
       </Card>
 
+      {/* CARD: Confirmed Category GST Tax Slabs (25 Categories) */}
+      <Card>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
+          <div>
+            <div style={{ fontSize: 14, fontWeight: 600, color: B.navy }}>Confirmed Category GST Tax Slabs (25 Categories)</div>
+            <div style={{ fontSize: 11, color: B.textSecondary, marginTop: 2 }}>
+              Active tax rates applied across Retailer Web Purchase, Cart, Checkout, Order Placement &amp; Admin Invoice Generation
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 6 }}>
+            <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 4, background: "#EFF6FF", color: "#1D4ED8", border: "1px solid #DBEAFE" }}>5% Medicinal Slab</span>
+            <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 4, background: "#F5F3FF", color: "#6D28D9", border: "1px solid #DDD6FE" }}>18% Standard/Cosmetic</span>
+            <span style={{ fontSize: 10, fontWeight: 600, padding: "2px 8px", borderRadius: 4, background: "#FEF3C7", color: "#92400E", border: "1px solid #FDE68A" }}>Product-Dependent</span>
+          </div>
+        </div>
+
+        <div style={{ maxHeight: 380, overflowY: "auto", border: `1px solid ${B.border}`, borderRadius: 8 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
+            <thead>
+              <tr style={{ background: B.surface, borderBottom: `1px solid ${B.border}`, textAlign: "left", position: "sticky", top: 0, zIndex: 2 }}>
+                <th style={{ padding: "8px 10px", width: 40, color: B.textSecondary, fontWeight: 600 }}>No.</th>
+                <th style={{ padding: "8px 10px", color: B.textSecondary, fontWeight: 600 }}>Category</th>
+                <th style={{ padding: "8px 10px", width: 120, textAlign: "center", color: B.textSecondary, fontWeight: 600 }}>Confirmed GST Rate</th>
+                <th style={{ padding: "8px 10px", color: B.textSecondary, fontWeight: 600 }}>Scope / Application Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {CATEGORIES_LIST.map((c, i) => (
+                <tr key={c.id} style={{ borderBottom: i < CATEGORIES_LIST.length - 1 ? `1px solid ${B.border}` : "none", background: i % 2 === 0 ? B.white : B.surface }}>
+                  <td style={{ padding: "8px 10px", color: B.textMuted, fontWeight: 500 }}>{c.id}</td>
+                  <td style={{ padding: "8px 10px", fontWeight: 600, color: B.textPrimary }}>{c.name}</td>
+                  <td style={{ padding: "8px 10px", textAlign: "center" }}>
+                    <span style={{
+                      fontSize: 10,
+                      fontWeight: 700,
+                      padding: "2px 8px",
+                      borderRadius: 4,
+                      display: "inline-block",
+                      background: c.rate === "5%" ? "#EFF6FF" : (c.rate === "18%" ? "#F5F3FF" : "#FEF3C7"),
+                      color: c.rate === "5%" ? "#1D4ED8" : (c.rate === "18%" ? "#6D28D9" : "#92400E"),
+                      border: `1px solid ${c.rate === "5%" ? "#DBEAFE" : (c.rate === "18%" ? "#DDD6FE" : "#FDE68A")}`
+                    }}>
+                      {c.rate}
+                    </span>
+                  </td>
+                  <td style={{ padding: "8px 10px", color: B.textSecondary }}>{c.notes}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
       {/* CARD 2: e-Invoice Configuration */}
       <Card>
         <div style={{ fontSize: 14, fontWeight: 600, color: B.navy, marginBottom: 20 }}>e-Invoice Configuration</div>
@@ -74,12 +120,7 @@ export function GstTab({ gstVerified, setGstVerified, eInvoiceEnabled, setEInvoi
         <div className="grid-responsive grid-2-col" style={{ marginBottom: 20 }}>
           <div>
             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>IRP Provider</label>
-            <select style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-              <option>NIC (einvoice1.gst.gov.in)</option>
-              <option>ClearTax IRP</option>
-              <option>IRIS IRP</option>
-              <option>Cygnet IRP</option>
-            </select>
+            <input defaultValue="NIC (einvoice1.gst.gov.in)" placeholder="e.g. NIC, ClearTax" style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
           </div>
           <div>
             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>API Endpoint</label>
@@ -115,10 +156,7 @@ export function GstTab({ gstVerified, setGstVerified, eInvoiceEnabled, setEInvoi
 
         <div>
           <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>e-Way Bill threshold</label>
-          <select style={{ width: "100%", maxWidth: 300, height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-            <option>₹50,000 interstate (default)</option>
-            <option>₹1,00,000 interstate</option>
-          </select>
+          <input defaultValue="₹50,000 interstate" placeholder="e.g. ₹50,000" style={{ width: "100%", maxWidth: 300, height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
           <div style={{ fontSize: 10, color: B.textMuted, marginTop: 4 }}>Intrastate thresholds vary by state — Uttar Pradesh: ₹50,000</div>
         </div>
       </Card>
@@ -180,11 +218,7 @@ export function GstTab({ gstVerified, setGstVerified, eInvoiceEnabled, setEInvoi
 
         <div style={{ marginBottom: 24 }}>
           <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Round-off method</label>
-          <select style={{ width: "100%", maxWidth: 300, height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-            <option>Round to nearest rupee (default)</option>
-            <option>Truncate paise</option>
-            <option>Keep paise</option>
-          </select>
+          <input defaultValue="Round to nearest rupee" placeholder="e.g. Round to nearest rupee" style={{ width: "100%", maxWidth: 300, height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
         </div>
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>

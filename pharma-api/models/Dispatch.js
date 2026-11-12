@@ -6,7 +6,7 @@ const DispatchSchema = new mongoose.Schema({
   beat: { type: String, required: true },
   vehicle: { type: String },
   orders: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Order' }],
-  status: { type: String, enum: ['Pending', 'In Transit', 'Completed'], default: 'Pending' },
+  status: { type: String, default: 'Pending' },
   dispatchedAt: { type: Date },
   completedAt: { type: Date },
   cashCollected: { type: Number, default: 0 }

@@ -9,9 +9,15 @@ const RetailerSchema = new mongoose.Schema({
   licenseExpiry: { type: Date },
   creditLimit: { type: Number, default: 0 },
   creditDays: { type: Number, default: 0 },
-  tier: { type: String, enum: ['Standard', 'Silver', 'Gold', 'Platinum'], default: 'Standard' },
-  status: { type: String, enum: ['Active', 'Inactive', 'Suspended'], default: 'Active' },
-  outstandingBalance: { type: Number, default: 0 }
+  tier: { type: String, default: 'Standard' },
+  status: { type: String, default: 'Pending_KYC' },
+  outstandingBalance: { type: Number, default: 0 },
+  shopName: { type: String },
+  addressLine1: { type: String },
+  addressLine2: { type: String },
+  state: { type: String },
+  pinCode: { type: String },
+  deliveryPhone: { type: String }
 }, { timestamps: true });
 
 // Indexes for fast aggregations

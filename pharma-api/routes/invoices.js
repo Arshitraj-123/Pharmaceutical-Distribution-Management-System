@@ -7,6 +7,7 @@ const Counter = require('../models/Counter');
 const Settings = require('../models/Settings');
 const { verifyToken } = require('../middleware/auth');
 const { logAction } = require('../utils/audit');
+const { getGstRate } = require('../utils/gst');
 const { body } = require('express-validator');
 const { validate } = require('../middleware/validate');
 
@@ -17,8 +18,8 @@ router.use(verifyToken);
 router.get('/', async (req, res) => {
   try {
     const invoices = await Invoice.find()
-      .populate('retailerId', 'name city drugLicense')
-      .populate('orderId', 'orderId createdAt status')
+      .populate('retailerId', 'name city drugLicense email phone')
+      .populate('orderId', 'orderId createdAt status paymentMode razorpayPaymentId totalValue')
       .sort({ createdAt: -1 });
     res.json(invoices);
   } catch (error) {
@@ -115,7 +116,7 @@ router.post('/', [
       .populate({
         path: 'items',
         populate: [
-          { path: 'productId', select: 'tradeName hsnCode gstRate' },
+          { path: 'productId', select: 'tradeName hsnCode gstRate category' },
           { path: 'batchId', select: 'batchNo expiryDate' }
         ]
       });
@@ -136,7 +137,11 @@ router.post('/', [
     const lineItems = order.items.map(item => {
       const qty = item.qtySupplied !== undefined ? item.qtySupplied : item.qtyOrdered;
       const taxable = item.rate * qty;
-      const gstRate = (item.productId && item.productId.gstRate) ? item.productId.gstRate : 0;
+      const gstRate = (item.gstRate !== undefined && item.gstRate !== null && Number(item.gstRate) > 0)
+        ? Number(item.gstRate)
+        : ((item.productId && item.productId.gstRate !== undefined && item.productId.gstRate > 0)
+            ? Number(item.productId.gstRate)
+            : getGstRate(item.productId?.category, item.productId?.tradeName));
       const cgst = parseFloat((taxable * (gstRate / 2) / 100).toFixed(2));
       const sgst = cgst;
       
@@ -185,6 +190,17 @@ router.post('/', [
 
     await invoice.save();
 
+    // Link invoice to order
+    order.invoiceId = invoice._id;
+    await order.save();
+
+    if (req.io) {
+      req.io.emit('invoice-added', invoice);
+      req.io.emit('invoices:new', invoice);
+      req.io.emit('invoices:updated');
+      req.io.emit('dashboard:refresh-kpis');
+    }
+
     logAction({ user: req.user.email, action: `Generated invoice ${invoice.invoiceNo}`, module: 'Billing', ipAddress: req.ip });
 
     res.status(201).json({ message: 'Invoice generated successfully', invoice });
@@ -202,7 +218,7 @@ router.get('/:id/pdf', async (req, res) => {
   try {
     const invoice = await Invoice.findById(req.params.id)
       .populate('retailerId', 'name address city drugLicense gstin')
-      .populate('orderId', 'orderId createdAt');
+      .populate('orderId', 'orderId createdAt paymentMode razorpayPaymentId');
 
     if (!invoice) {
       return res.status(404).json({ message: 'Invoice not found' });
@@ -239,6 +255,10 @@ router.get('/:id/pdf', async (req, res) => {
     doc.text(`Invoice No: ${invoice.invoiceNo}`);
     doc.text(`Date: ${new Date(invoice.createdAt).toLocaleDateString('en-IN')}`);
     doc.text(`Order Ref: ${invoice.orderId ? invoice.orderId.orderId : 'N/A'}`);
+    const paymentLabel = invoice.orderId?.paymentMode === 'Online'
+      ? `Paid Online (Razorpay: ${invoice.orderId?.razorpayPaymentId || 'Verified'})`
+      : (invoice.orderId?.paymentMode === 'Cash' ? 'Pay on Delivery (Cash)' : (invoice.orderId?.paymentMode || 'Credit'));
+    doc.text(`Payment: ${paymentLabel}`);
     
     // Buyer Info (Right Aligned)
     doc.text('Bill To:', 350, startY, { underline: true });

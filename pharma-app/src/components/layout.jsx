@@ -8,10 +8,8 @@ export function Sidebar({ active, setActive, collapsed, setCollapsed, sidebarOpe
         <div className={`sidebar-container ${sidebarOpen ? "open" : ""}`} style={{ width: collapsed ? 58 : 220, minHeight: "100vh", background: B.navy, flexShrink: 0, display: "flex", flexDirection: "column", zIndex: 1000 }}>
             {/* Logo */}
             <div style={{ padding: collapsed ? "14px 0" : "14px 14px", borderBottom: "1px solid rgba(255,255,255,.1)", display: "flex", alignItems: "center", gap: 10, justifyContent: collapsed ? "center" : "flex-start" }}>
-                <div style={{ width: 30, height: 30, borderRadius: 8, background: B.green, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-                    <i className="ti ti-pill" style={{ fontSize: 16, color: B.white }} aria-hidden="true" />
-                </div>
-                {!collapsed && <div><div style={{ color: B.white, fontWeight: 500, fontSize: 12, lineHeight: 1.2 }}>Aadya Medicine Agencies</div></div>}
+                <img src="/admin/favicon.png" alt="Aadya Medicine Agencies" style={{ width: 30, height: 30, borderRadius: 8, objectFit: "contain", flexShrink: 0 }} />
+                {!collapsed && <div><div style={{ color: B.white, fontWeight: 600, fontSize: 13, lineHeight: 1.2 }}>Aadya Medicine Agencies</div></div>}
             </div>
 
             {/* Nav */}

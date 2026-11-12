@@ -35,18 +35,12 @@ export function NewStockModal({ onClose }) {
     const addItem = () => setItems([...items, { product: "", batch: "", expiry: "", qty: "", ptr: "", rack: "" }]);
     const removeItem = i => setItems(items.filter((_, idx) => idx !== i));
     const updateItem = (i, field, val) => {
-        if (field === 'product' && val === '__NEW__') {
-            setTargetRowIndex(i);
-            setShowAddNewProductModal(true);
-            return;
-        }
-
         const next = [...items];
         next[i] = { ...next[i], [field]: val };
         
-        // Auto-fill PTR if product changes
+        // Auto-fill PTR if product matches
         if (field === 'product') {
-            const p = productsList.find(prod => prod._id === val);
+            const p = productsList.find(prod => prod._id === val || prod.tradeName?.toLowerCase() === val?.trim().toLowerCase());
             if (p && p.ptr) next[i].ptr = p.ptr.toString();
         }
         
@@ -73,18 +67,24 @@ export function NewStockModal({ onClose }) {
 
         try {
             setLoading(true);
+            const matchedSupplier = suppliersList.find(s => s._id === supplier || s.name?.toLowerCase() === supplier?.trim().toLowerCase());
+            const resolvedSupplierId = matchedSupplier ? matchedSupplier._id : supplier;
+
             const payload = {
-                supplierId: supplier,
+                supplierId: resolvedSupplierId,
                 supplierInvoiceNo: invoiceNo,
                 invoiceDate: new Date(invoiceDate),
-                items: items.map(it => ({
-                    productId: it.product,
-                    batchNo: it.batch,
-                    expiryDate: new Date(it.expiry + '-01'), // convert YYYY-MM to Date
-                    qtyReceived: Number(it.qty),
-                    ptr: Number(it.ptr),
-                    rackLocation: it.rack
-                }))
+                items: items.map(it => {
+                    const matchedProd = productsList.find(p => p._id === it.product || p.tradeName?.toLowerCase() === it.product?.trim().toLowerCase());
+                    return {
+                        productId: matchedProd ? matchedProd._id : it.product,
+                        batchNo: it.batch,
+                        expiryDate: new Date(it.expiry + '-01'), // convert YYYY-MM to Date
+                        qtyReceived: Number(it.qty),
+                        ptr: Number(it.ptr),
+                        rackLocation: it.rack
+                    };
+                })
             };
             
             await api.post('/inventory/grn', payload);
@@ -119,11 +119,8 @@ export function NewStockModal({ onClose }) {
                     <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr 1fr", gap: 14, marginBottom: 20 }}>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Supplier *</label>
-                            <select value={supplier} onChange={e => setSupplier(e.target.value)}
-                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                <option value="">Select supplier…</option>
-                                {suppliersList.map(s => <option key={s._id} value={s._id}>{s.name}</option>)}
-                            </select>
+                            <input type="text" value={supplier} onChange={e => setSupplier(e.target.value)} placeholder="e.g. Sun Pharma, Cipla"
+                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                         </div>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Supplier Invoice No. *</label>
@@ -163,12 +160,8 @@ export function NewStockModal({ onClose }) {
                                     {items.map((it, i) => (
                                         <tr key={i} style={{ borderBottom: i < items.length - 1 ? `1px solid ${B.border}` : "none" }}>
                                             <td style={{ padding: "6px 8px" }}>
-                                                <select value={it.product} onChange={e => updateItem(i, "product", e.target.value)}
-                                                    style={{ width: "100%", height: 30, border: `1px solid ${B.border}`, borderRadius: 6, fontSize: 11, padding: "0 6px", background: B.white, fontFamily: "inherit" }}>
-                                                    <option value="">Select…</option>
-                                                    <option value="__NEW__" style={{ fontWeight: 600, color: "#059669" }}>+ Add New Product...</option>
-                                                    {productsList.map(p => <option key={p._id} value={p._id}>{p.tradeName}</option>)}
-                                                </select>
+                                                <input type="text" value={it.product} onChange={e => updateItem(i, "product", e.target.value)} placeholder="Product Name"
+                                                    style={{ width: "100%", height: 30, border: `1px solid ${B.border}`, borderRadius: 6, fontSize: 11, padding: "0 6px", background: B.white, fontFamily: "inherit", boxSizing: "border-box" }} />
                                             </td>
                                             <td style={{ padding: "6px 8px" }}>
                                                 <input type="text" value={it.batch} onChange={e => updateItem(i, "batch", e.target.value)} placeholder="BTH"

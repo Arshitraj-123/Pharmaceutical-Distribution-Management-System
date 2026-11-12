@@ -1,27 +1,12 @@
 import { useState, useEffect } from "react";
 import { B } from '../../theme.js';
 import api from '../../api/axios';
-
-const CATEGORY_OPTIONS = [
-    { label: "Tablets", value: "tablets" },
-    { label: "Capsules", value: "capsules" },
-    { label: "Syrups & Suspensions", value: "syrups" },
-    { label: "Injections & IV", value: "injections" },
-    { label: "Counter Products", value: "counter-products" },
-    { label: "Surgical Products", value: "surgical-products" },
-    { label: "Ointment & Creams", value: "ointment" },
-    { label: "Drops (Eye/Ear/Nasal)", value: "drops" },
-    { label: "Balms & Pain Killers", value: "balms-and-pain-killers" },
-    { label: "Baby Products", value: "baby-products" },
-    { label: "Health Drinks & Supplements", value: "health-drinks" },
-    { label: "Laxatives & Powders", value: "laxative-powders" },
-    { label: "Medical Devices", value: "medical-devices" }
-];
+import { CATEGORIES_LIST, getCategoryGstRate } from '../../utils/gst.js';
 
 export function NewProductModal({ onClose, onProductCreated }) {
     const [tradeName, setTradeName] = useState("");
     const [genericName, setGenericName] = useState("");
-    const [category, setCategory] = useState("tablets");
+    const [category, setCategory] = useState("drops");
     const [customCategory, setCustomCategory] = useState("");
     const [companyId, setCompanyId] = useState("");
     const [customCompany, setCustomCompany] = useState("");
@@ -30,7 +15,7 @@ export function NewProductModal({ onClose, onProductCreated }) {
     const [packing, setPacking] = useState("");
     const [schedule, setSchedule] = useState("OTC");
     const [hsnCode, setHsnCode] = useState("3004");
-    const [gstRate, setGstRate] = useState("12");
+    const [gstRate, setGstRate] = useState("5");
     const [mrp, setMrp] = useState("");
     const [ptr, setPtr] = useState("");
     const [description, setDescription] = useState("");
@@ -95,12 +80,8 @@ export function NewProductModal({ onClose, onProductCreated }) {
             setError("PTR cannot be higher than MRP.");
             return;
         }
-        if (isNewCompany && !customCompany.trim()) {
-            setError("Please enter the new manufacturer/supplier name.");
-            return;
-        }
-        if (!isNewCompany && !companyId) {
-            setError("Please select a manufacturer/supplier.");
+        if (!customCompany.trim() && !companyId) {
+            setError("Please enter the manufacturer/supplier name.");
             return;
         }
 
@@ -114,12 +95,16 @@ export function NewProductModal({ onClose, onProductCreated }) {
         try {
             setLoading(true);
 
+            const matchedCompany = suppliersList.find(s => s._id === companyId || s.name?.toLowerCase() === customCompany.trim().toLowerCase());
+            const resolvedCompanyId = matchedCompany ? matchedCompany._id : (companyId && suppliersList.find(s => s._id === companyId) ? companyId : undefined);
+            const resolvedCompanyName = resolvedCompanyId ? undefined : (customCompany.trim() || undefined);
+
             const payload = {
                 tradeName: tradeName.trim(),
                 genericName: genericName.trim(),
-                category: category === "other" ? customCategory.trim() : category,
-                companyId: isNewCompany ? undefined : companyId,
-                companyName: isNewCompany ? customCompany.trim() : undefined,
+                category: category.trim(),
+                companyId: resolvedCompanyId,
+                companyName: resolvedCompanyName,
                 sku: sku.trim(),
                 packing: packing.trim() || "Standard Pack",
                 schedule,
@@ -226,16 +211,22 @@ export function NewProductModal({ onClose, onProductCreated }) {
 
                             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginBottom: 12 }}>
                                 <div>
-                                    <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Category *</label>
+                                    <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Category (Confirmed GST Slab) *</label>
                                     <select
                                         value={category}
-                                        onChange={e => setCategory(e.target.value)}
-                                        style={{ width: "100%", height: 36, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}
+                                        onChange={e => {
+                                            const newCat = e.target.value;
+                                            setCategory(newCat);
+                                            const resolved = getCategoryGstRate(newCat, tradeName);
+                                            setGstRate(String(resolved));
+                                        }}
+                                        style={{ width: "100%", height: 36, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, boxSizing: "border-box", fontFamily: "inherit" }}
                                     >
-                                        {CATEGORY_OPTIONS.map(c => (
-                                            <option key={c.value} value={c.value}>{c.label}</option>
+                                        {CATEGORIES_LIST.map(cat => (
+                                            <option key={cat.slug} value={cat.slug}>
+                                                {cat.name} — {cat.rate} GST
+                                            </option>
                                         ))}
-                                        <option value="other">+ Other / Custom Category</option>
                                     </select>
                                 </div>
 
@@ -252,16 +243,13 @@ export function NewProductModal({ onClose, onProductCreated }) {
 
                                 <div>
                                     <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Drug Schedule</label>
-                                    <select
+                                    <input
+                                        type="text"
                                         value={schedule}
                                         onChange={e => setSchedule(e.target.value)}
-                                        style={{ width: "100%", height: 36, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}
-                                    >
-                                        <option value="OTC">OTC (Over The Counter)</option>
-                                        <option value="H">Schedule H (Prescription)</option>
-                                        <option value="H1">Schedule H1 (Controlled)</option>
-                                        <option value="X">Schedule X (Narcotic)</option>
-                                    </select>
+                                        placeholder="e.g. OTC, Schedule H, H1, X"
+                                        style={{ width: "100%", height: 36, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, boxSizing: "border-box", fontFamily: "inherit" }}
+                                    />
                                 </div>
                             </div>
 
@@ -281,35 +269,17 @@ export function NewProductModal({ onClose, onProductCreated }) {
                             {/* Manufacturer Selection */}
                             <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 12 }}>
                                 <div>
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                                        <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary }}>Manufacturer / Supplier *</label>
-                                        <button
-                                            type="button"
-                                            onClick={() => setIsNewCompany(!isNewCompany)}
-                                            style={{ background: "none", border: "none", color: B.navyMid, fontSize: 11, cursor: "pointer", padding: 0, textDecoration: "underline" }}
-                                        >
-                                            {isNewCompany ? "Choose Existing" : "+ New Manufacturer"}
-                                        </button>
-                                    </div>
-                                    {isNewCompany ? (
-                                        <input
-                                            type="text"
-                                            value={customCompany}
-                                            onChange={e => setCustomCompany(e.target.value)}
-                                            placeholder="Enter Manufacturer Name (e.g. Cipla, Sun Pharma)"
-                                            style={{ width: "100%", height: 36, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, boxSizing: "border-box", fontFamily: "inherit" }}
-                                        />
-                                    ) : (
-                                        <select
-                                            value={companyId}
-                                            onChange={e => setCompanyId(e.target.value)}
-                                            style={{ width: "100%", height: 36, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}
-                                        >
-                                            {suppliersList.map(s => (
-                                                <option key={s._id} value={s._id}>{s.name}</option>
-                                            ))}
-                                        </select>
-                                    )}
+                                    <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Manufacturer / Supplier *</label>
+                                    <input
+                                        type="text"
+                                        value={customCompany}
+                                        onChange={e => {
+                                            setCustomCompany(e.target.value);
+                                            setIsNewCompany(true);
+                                        }}
+                                        placeholder="Enter Manufacturer Name (e.g. Cipla, Sun Pharma)"
+                                        style={{ width: "100%", height: 36, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, boxSizing: "border-box", fontFamily: "inherit" }}
+                                    />
                                 </div>
 
                                 <div>
@@ -379,17 +349,21 @@ export function NewProductModal({ onClose, onProductCreated }) {
                                     />
                                 </div>
                                 <div>
-                                    <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>GST Rate (%)</label>
-                                    <select
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                                        <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary }}>GST Rate (%)</label>
+                                        <div style={{ display: "flex", gap: 4 }}>
+                                            <button type="button" onClick={() => setGstRate("5")} style={{ fontSize: 10, padding: "1px 6px", borderRadius: 4, border: `1px solid ${gstRate === "5" ? "#3B82F6" : B.border}`, background: gstRate === "5" ? "#EFF6FF" : B.white, color: gstRate === "5" ? "#1D4ED8" : B.textSecondary, cursor: "pointer", fontWeight: 600 }}>5%</button>
+                                            <button type="button" onClick={() => setGstRate("18")} style={{ fontSize: 10, padding: "1px 6px", borderRadius: 4, border: `1px solid ${gstRate === "18" ? "#8B5CF6" : B.border}`, background: gstRate === "18" ? "#F5F3FF" : B.white, color: gstRate === "18" ? "#6D28D9" : B.textSecondary, cursor: "pointer", fontWeight: 600 }}>18%</button>
+                                        </div>
+                                    </div>
+                                    <input
+                                        type="number"
+                                        step="0.1"
                                         value={gstRate}
                                         onChange={e => setGstRate(e.target.value)}
-                                        style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.white, color: B.textPrimary, fontFamily: "inherit" }}
-                                    >
-                                        <option value="0">0% (Nil)</option>
-                                        <option value="5">5% (Essential medicines)</option>
-                                        <option value="12">12% (Standard pharma formulation)</option>
-                                        <option value="18">18% (Supplements & cosmetics)</option>
-                                    </select>
+                                        placeholder="e.g. 5, 18"
+                                        style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.white, color: B.textPrimary, boxSizing: "border-box", fontFamily: "inherit" }}
+                                    />
                                 </div>
                             </div>
                         </div>

@@ -64,20 +64,13 @@ export function NewRetailerModal({ onClose }) {
                         </div>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>City / District *</label>
-                            <input type="text" value={city} onChange={e => setCity(e.target.value)} placeholder="e.g. Patna"
+                            <input type="text" value={city} onChange={e => setCity(e.target.value)} placeholder="Saharanpur"
                                 style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                         </div>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Beat / Area *</label>
-                            <select value={beat} onChange={e => setBeat(e.target.value)}
-                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }}>
-                                <option value="">Select...</option>
-                                <option value="Patna Central">Patna Central</option>
-                                <option value="Patna South">Patna South</option>
-                                <option value="Muzaffarpur">Muzaffarpur</option>
-                                <option value="Nalanda">Nalanda</option>
-                                <option value="Gaya">Gaya</option>
-                            </select>
+                            <input type="text" value={beat} onChange={e => setBeat(e.target.value)} placeholder="Saharanpur"
+                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                         </div>
                     </div>
 
@@ -114,7 +107,7 @@ export function NewRetailerModal({ onClose }) {
 }
 
 
-export function EditRetailerModal({ retailerData, onClose }) {
+export function EditRetailerModal({ retailerData, onClose, onDelete }) {
     const [name, setName] = useState(retailerData?.name || "");
     const [city, setCity] = useState(retailerData?.city || "");
     const [beat, setBeat] = useState(retailerData?.beat || "");
@@ -181,20 +174,13 @@ export function EditRetailerModal({ retailerData, onClose }) {
                         </div>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>City / District *</label>
-                            <input type="text" value={city} onChange={e => setCity(e.target.value)}
+                            <input type="text" value={city} onChange={e => setCity(e.target.value)} placeholder="Saharanpur"
                                 style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                         </div>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Beat / Area *</label>
-                            <select value={beat} onChange={e => setBeat(e.target.value)}
-                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }}>
-                                <option value="">Select...</option>
-                                <option value="Patna Central">Patna Central</option>
-                                <option value="Patna South">Patna South</option>
-                                <option value="Muzaffarpur">Muzaffarpur</option>
-                                <option value="Nalanda">Nalanda</option>
-                                <option value="Gaya">Gaya</option>
-                            </select>
+                            <input type="text" value={beat} onChange={e => setBeat(e.target.value)} placeholder="Saharanpur"
+                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                         </div>
                     </div>
 
@@ -219,21 +205,44 @@ export function EditRetailerModal({ retailerData, onClose }) {
                         </div>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Status</label>
-                            <select value={status} onChange={e => setStatus(e.target.value)}
-                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }}>
-                                <option value="Active">Active</option>
-                                <option value="Suspended">Credit Hold (Suspended)</option>
-                                <option value="Inactive">Inactive</option>
-                            </select>
+                            <input type="text" value={status} onChange={e => setStatus(e.target.value)} placeholder="e.g. Active, Suspended, Inactive"
+                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                         </div>
                     </div>
 
                     {/* Actions */}
-                    <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-                        <button onClick={onClose} disabled={loading} style={{ padding: "8px 16px", border: `1px solid ${B.border}`, borderRadius: 8, background: B.white, fontSize: 12, color: B.textSecondary, cursor: loading ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: loading ? 0.7 : 1 }}>Cancel</button>
-                        <button onClick={handleSubmit} disabled={loading} style={{ padding: "8px 16px", border: "none", borderRadius: 8, background: B.navy, color: B.white, fontSize: 12, fontWeight: 500, cursor: loading ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: loading ? 0.7 : 1 }}>
-                            {loading ? "Saving..." : "Save Changes"}
-                        </button>
+                    <div style={{ display: "flex", gap: 10, justifyContent: onDelete ? "space-between" : "flex-end", alignItems: "center" }}>
+                        {onDelete && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    onClose();
+                                    onDelete(retailerData);
+                                }}
+                                style={{
+                                    padding: "8px 14px",
+                                    border: "1px solid #FFE5E5",
+                                    borderRadius: 8,
+                                    background: "#FFF8F8",
+                                    fontSize: 12,
+                                    color: B.red,
+                                    cursor: "pointer",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 6,
+                                    fontFamily: "inherit"
+                                }}
+                            >
+                                <i className="ti ti-trash" style={{ fontSize: 13 }} aria-hidden="true" />
+                                Delete Retailer
+                            </button>
+                        )}
+                        <div style={{ display: "flex", gap: 10 }}>
+                            <button onClick={onClose} disabled={loading} style={{ padding: "8px 16px", border: `1px solid ${B.border}`, borderRadius: 8, background: B.white, fontSize: 12, color: B.textSecondary, cursor: loading ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: loading ? 0.7 : 1 }}>Cancel</button>
+                            <button onClick={handleSubmit} disabled={loading} style={{ padding: "8px 16px", border: "none", borderRadius: 8, background: B.navy, color: B.white, fontSize: 12, fontWeight: 500, cursor: loading ? "not-allowed" : "pointer", fontFamily: "inherit", opacity: loading ? 0.7 : 1 }}>
+                                {loading ? "Saving..." : "Save Changes"}
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>

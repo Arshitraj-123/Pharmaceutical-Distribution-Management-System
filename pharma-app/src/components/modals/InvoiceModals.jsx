@@ -20,18 +20,19 @@ export function NewInvoiceModal({ onClose }) {
         fetchOrders();
     }, []);
 
-    const selectedOrder = unbilledOrders.find(o => o._id === orderId);
+    const selectedOrder = unbilledOrders.find(o => o._id === orderId || o.orderId?.toLowerCase() === orderId?.trim().toLowerCase());
 
     const handleSubmit = async () => {
         setError("");
         if (!orderId) {
-            setError("Please select an order.");
+            setError("Please enter an order ID or reference.");
             return;
         }
 
         try {
             setLoading(true);
-            await api.post('/invoices', { orderId });
+            const targetOrderId = selectedOrder ? selectedOrder._id : orderId;
+            await api.post('/invoices', { orderId: targetOrderId });
             window.dispatchEvent(new Event('invoice-added'));
             onClose();
         } catch (err) {
@@ -60,15 +61,8 @@ export function NewInvoiceModal({ onClose }) {
                     
                     <div style={{ marginBottom: 14 }}>
                         <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Order Reference *</label>
-                        <select value={orderId} onChange={e => setOrderId(e.target.value)}
-                            style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                            <option value="">Select unbilled order…</option>
-                            {unbilledOrders.map(o => (
-                                <option key={o._id} value={o._id}>
-                                    {o.orderId} — {o.retailerId?.name} ({o.retailerId?.city})
-                                </option>
-                            ))}
-                        </select>
+                        <input type="text" value={orderId} onChange={e => setOrderId(e.target.value)} placeholder="Enter Order Reference (e.g. ORD-10023)"
+                            style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                     </div>
 
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 16 }}>

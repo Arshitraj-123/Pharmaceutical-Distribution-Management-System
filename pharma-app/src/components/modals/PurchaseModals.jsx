@@ -24,14 +24,8 @@ export function NewPurchaseModal({ onClose }) {
                 <div style={{ padding: "16px 20px" }}>
                     <div style={{ marginBottom: 14 }}>
                         <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Supplier (Company) *</label>
-                        <select value={supplier} onChange={e => setSupplier(e.target.value)}
-                            style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                            <option value="">Select supplier…</option>
-                            <option value="s1">Sun Pharma</option>
-                            <option value="s2">Cipla Ltd</option>
-                            <option value="s3">Mankind Pharma</option>
-                            <option value="s4">Alkem Labs</option>
-                        </select>
+                        <input type="text" value={supplier} onChange={e => setSupplier(e.target.value)} placeholder="e.g. Sun Pharma, Cipla"
+                            style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                     </div>
 
                     <div style={{ marginBottom: 14 }}>

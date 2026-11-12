@@ -50,11 +50,7 @@ export function NotifTab({ alertLabels, channels, handleChannelToggle, dlChips, 
                                 </div>
                                 <div>
                                     <div style={{ fontSize: 13, fontWeight: 500, color: B.textPrimary, marginBottom: 8 }}>Reorder level breach</div>
-                                    <select style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                        <option>Alert immediately (default)</option>
-                                        <option>Daily digest</option>
-                                        <option>Weekly digest</option>
-                                    </select>
+                                    <input defaultValue="Alert immediately" placeholder="e.g. Alert immediately" style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                                 </div>
                                 <div>
                                     <div style={{ fontSize: 13, fontWeight: 500, color: B.textPrimary, marginBottom: 8 }}>Outstanding payment reminder</div>
@@ -108,10 +104,7 @@ export function NotifTab({ alertLabels, channels, handleChannelToggle, dlChips, 
                                         <CustomToggle enabled={digests.weeklyOut} setEnabled={() => setDigests(p => ({ ...p, weeklyOut: !p.weeklyOut }))} />
                                         <div style={{ fontSize: 13, fontWeight: 500, color: B.textPrimary }}>Weekly outstanding report</div>
                                     </div>
-                                    {digests.weeklyOut && <select style={{ height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                        <option>Every Monday</option>
-                                        <option>Every Friday</option>
-                                    </select>}
+                                    {digests.weeklyOut && <input defaultValue="Every Monday" placeholder="e.g. Every Monday" style={{ height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />}
                                 </div>
                                 <div style={{ height: 1, background: B.border }} />
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -119,10 +112,7 @@ export function NotifTab({ alertLabels, channels, handleChannelToggle, dlChips, 
                                         <CustomToggle enabled={digests.weeklyExp} setEnabled={() => setDigests(p => ({ ...p, weeklyExp: !p.weeklyExp }))} />
                                         <div style={{ fontSize: 13, fontWeight: 500, color: B.textPrimary }}>Weekly near-expiry report</div>
                                     </div>
-                                    {digests.weeklyExp && <select style={{ height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                        <option>Every Monday</option>
-                                        <option>Every Friday</option>
-                                    </select>}
+                                    {digests.weeklyExp && <input defaultValue="Every Monday" placeholder="e.g. Every Monday" style={{ height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />}
                                 </div>
                                 <div style={{ height: 1, background: B.border }} />
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -130,10 +120,7 @@ export function NotifTab({ alertLabels, channels, handleChannelToggle, dlChips, 
                                         <CustomToggle enabled={digests.monthlyGst} setEnabled={() => setDigests(p => ({ ...p, monthlyGst: !p.monthlyGst }))} />
                                         <div style={{ fontSize: 13, fontWeight: 500, color: B.textPrimary }}>Monthly GST summary</div>
                                     </div>
-                                    {digests.monthlyGst && <select style={{ height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                        <option>1st of each month</option>
-                                        <option>Last day of month</option>
-                                    </select>}
+                                    {digests.monthlyGst && <input defaultValue="1st of each month" placeholder="e.g. 1st of each month" style={{ height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />}
                                 </div>
                             </div>
 
@@ -141,7 +128,7 @@ export function NotifTab({ alertLabels, channels, handleChannelToggle, dlChips, 
                                 <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 6 }}>Recipient email(s)</label>
                                 <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8, border: `1px solid ${B.border}`, borderRadius: 8, padding: "4px 8px", background: B.surface, minHeight: 38 }}>
                                     <div style={{ display: "flex", alignItems: "center", gap: 6, background: "#E2E8F0", padding: "4px 8px", borderRadius: 4, fontSize: 11, color: B.textPrimary }}>
-                                        rajesh@aadhyapharma.in
+                                        aadyamedicineagencies@gmail.com
                                         <i className="ti ti-x" style={{ cursor: "pointer", fontSize: 12, color: B.textSecondary }} />
                                     </div>
                                     <input placeholder="Add more emails..." style={{ border: "none", background: "transparent", outline: "none", fontSize: 12, fontFamily: "inherit", color: B.textPrimary, flex: 1, minWidth: 120 }} />

@@ -4,7 +4,7 @@ const SchemeSchema = new mongoose.Schema({
   schemeId: { type: String, required: true, unique: true },
   companyId: { type: mongoose.Schema.Types.ObjectId, ref: 'Company', required: true },
   productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' }, // Optional, null means company-wide
-  type: { type: String, enum: ['Free Goods', 'Discount'], required: true },
+  type: { type: String, required: true },
   details: {
     buyQty: { type: Number },
     freeQty: { type: Number },

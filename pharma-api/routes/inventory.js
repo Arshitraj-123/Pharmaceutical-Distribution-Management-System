@@ -61,21 +61,31 @@ router.get('/batches', async (req, res) => {
 
 // POST /api/inventory/grn - Record new stock receipt (Multi-item GRN + Purchase + Balance)
 router.post('/grn', [
-  body('supplierId').isMongoId().withMessage('Invalid supplier ID'),
+  body('supplierId').notEmpty().withMessage('Supplier is required'),
   body('supplierInvoiceNo').notEmpty().withMessage('Supplier invoice number is required'),
   body('invoiceDate').isISO8601().withMessage('Invalid invoice date'),
   body('items').isArray({ min: 1 }).withMessage('Items must be an array with at least one item'),
-  body('items.*.productId').isMongoId().withMessage('Invalid product ID'),
+  body('items.*.productId').notEmpty().withMessage('Product is required'),
   body('items.*.batchNo').notEmpty().withMessage('Batch number is required'),
   body('items.*.expiryDate').isISO8601().withMessage('Invalid expiry date'),
   body('items.*.qtyReceived').isInt({ gt: 0 }).withMessage('Quantity received must be positive'),
   body('items.*.ptr').isFloat({ min: 0 }).withMessage('PTR must be non-negative')
 ], validate, async (req, res) => {
   try {
-    const { supplierId, supplierInvoiceNo, invoiceDate, items } = req.body;
+    let { supplierId, supplierInvoiceNo, invoiceDate, items } = req.body;
     
     if (!supplierId || !supplierInvoiceNo || !invoiceDate || !items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ message: 'Missing required GRN fields or items array is empty' });
+    }
+
+    const Company = require('../models/Company');
+    const Product = require('../models/Product');
+    if (!mongoose.Types.ObjectId.isValid(supplierId)) {
+      let comp = await Company.findOne({ name: new RegExp(`^${supplierId.trim()}$`, 'i') });
+      if (!comp) {
+        comp = await Company.create({ name: supplierId.trim() });
+      }
+      supplierId = comp._id;
     }
 
     // 1. Guard: Check for Duplicate Invoice
@@ -94,10 +104,24 @@ router.post('/grn', [
 
     // Pre-process items
     for (const item of items) {
-      const { productId, batchNo, expiryDate, qtyReceived, rackLocation, ptr } = item;
+      let { productId, batchNo, expiryDate, qtyReceived, rackLocation, ptr } = item;
       
       if (!productId || !batchNo || !expiryDate || !qtyReceived || !ptr) {
         throw new Error('Missing required fields in one or more items');
+      }
+
+      if (!mongoose.Types.ObjectId.isValid(productId)) {
+        let prod = await Product.findOne({ tradeName: new RegExp(`^${productId.trim()}$`, 'i') });
+        if (!prod) {
+          prod = await Product.create({
+            tradeName: productId.trim(),
+            sku: `SKU-${Date.now()}-${Math.floor(Math.random()*1000)}`,
+            companyId: supplierId,
+            mrp: Number(ptr) * 1.25,
+            ptr: Number(ptr)
+          });
+        }
+        productId = prod._id;
       }
 
       const qty = Number(qtyReceived);

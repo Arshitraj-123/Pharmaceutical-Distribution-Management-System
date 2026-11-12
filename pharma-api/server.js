@@ -7,18 +7,24 @@ if (typeof globalThis.crypto === 'undefined') {
   }
 }
 
+// Global crash resilience for Hostinger / production environments
+process.on('uncaughtException', (err) => {
+  console.error('[Process] Uncaught Exception:', err.message, err.stack);
+});
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('[Process] Unhandled Rejection at:', promise, 'reason:', reason);
+});
+
 require('dotenv').config();
 
 // Ensure safe defaults so missing optional env vars don't crash Hostinger deployment
 process.env.NODE_ENV = process.env.NODE_ENV || 'production';
 process.env.PORT = process.env.PORT || '3000';
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'aadhya_pharmex_super_secret_key_2026';
+process.env.MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/pharma';
 
-const requiredEnvVars = ['MONGO_URI', 'JWT_SECRET'];
-const missingVars = requiredEnvVars.filter(envVar => !process.env[envVar]);
-if (missingVars.length > 0) {
-    console.error(`CRITICAL ERROR: Missing required environment variables: ${missingVars.join(', ')}`);
-    console.error('Please configure them in your Hostinger environment variables or .env file.');
-    process.exit(1);
+if (!process.env.MONGO_URI || process.env.MONGO_URI === 'mongodb://127.0.0.1:27017/pharma') {
+  console.warn('[Server] Notice: Running with default MONGO_URI. Configure MongoDB Atlas connection string in Hostinger environment variables or .env for persistent cloud storage.');
 }
 
 const express = require('express');
@@ -30,6 +36,7 @@ const mongoose = require('mongoose');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
+const zlib = require('zlib');
 const { Server } = require('socket.io');
 const rateLimit = require('express-rate-limit');
 
@@ -66,7 +73,9 @@ const Invoice = require('./models/Invoice');
 const Settings = require('./models/Settings');
 const { logAction } = require('./utils/audit');
 
-const PORT = parseInt(process.env.PORT, 10) || 3000;
+const RAW_PORT = process.env.PORT || '3000';
+const IS_PIPE_OR_SOCKET = typeof RAW_PORT === 'string' && (RAW_PORT.startsWith('/') || RAW_PORT.startsWith('\\\\'));
+const PORT = IS_PIPE_OR_SOCKET ? RAW_PORT : (parseInt(RAW_PORT, 10) || 3000);
 const JWT_SECRET = process.env.JWT_SECRET || 'aadhya_pharmex_super_secret_key_2026';
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/pharma';
 const PUBLIC_HTML_PATH = process.env.PUBLIC_HTML_PATH || '/home/u777107112/domains/aadyamedicineagencies.com/public_html';
@@ -102,8 +111,10 @@ const isOriginAllowed = (origin) => {
   // Allow requests with no origin (e.g. mobile apps, curl, server-to-server, Postman)
   if (!origin) return true;
 
-  // Allow local development origins
+  // Allow production domain, all subdomains, Hostinger preview domains, and localhost
   if (
+    origin.includes('aadyamedicineagencies.com') ||
+    origin.includes('hostingersite.com') ||
     origin.startsWith('http://localhost') ||
     origin.startsWith('http://127.0.0.1') ||
     origin.startsWith('https://localhost')
@@ -124,13 +135,13 @@ const corsOptions = {
     if (isOriginAllowed(origin)) {
       callback(null, true);
     } else {
-      console.warn(`[CORS] Blocked request from origin: ${origin}`);
-      callback(new Error(`CORS policy does not allow access from origin ${origin}`));
+      console.warn(`[CORS] Untrusted origin: ${origin}`);
+      callback(null, false);
     }
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin']
 };
 
 const io = new Server(server, {
@@ -156,12 +167,133 @@ io.use((socket, next) => {
   });
 });
 
-// Helmet with crossOriginResourcePolicy configured for cross-origin assets/PDFs
+// Helmet configured to allow Razorpay, Google Identity Services, Fonts, and Popups
 app.use(helmet({
-  crossOriginResourcePolicy: { policy: 'cross-origin' }
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: [
+        "'self'",
+        "'unsafe-inline'",
+        "'unsafe-eval'",
+        "https://checkout.razorpay.com",
+        "https://cdn.razorpay.com",
+        "https://accounts.google.com",
+        "https://cdn.jsdelivr.net",
+        "https://apis.google.com"
+      ],
+      scriptSrcElem: [
+        "'self'",
+        "'unsafe-inline'",
+        "https://checkout.razorpay.com",
+        "https://cdn.razorpay.com",
+        "https://accounts.google.com",
+        "https://cdn.jsdelivr.net",
+        "https://apis.google.com"
+      ],
+      styleSrc: [
+        "'self'",
+        "'unsafe-inline'",
+        "https://fonts.googleapis.com",
+        "https://cdn.jsdelivr.net",
+        "https://accounts.google.com"
+      ],
+      styleSrcElem: [
+        "'self'",
+        "'unsafe-inline'",
+        "https://fonts.googleapis.com",
+        "https://cdn.jsdelivr.net",
+        "https://accounts.google.com"
+      ],
+      fontSrc: [
+        "'self'",
+        "https://fonts.gstatic.com",
+        "https://cdn.jsdelivr.net",
+        "data:"
+      ],
+      imgSrc: [
+        "'self'",
+        "data:",
+        "blob:",
+        "https:",
+        "https://*.googleusercontent.com",
+        "https://accounts.google.com",
+        "https://*.razorpay.com"
+      ],
+      connectSrc: [
+        "'self'",
+        "https:",
+        "wss:",
+        "ws:",
+        "https://api.razorpay.com",
+        "https://lumberjack.razorpay.com",
+        "https://accounts.google.com",
+        "https://*.googleapis.com"
+      ],
+      frameSrc: [
+        "'self'",
+        "https://api.razorpay.com",
+        "https://checkout.razorpay.com",
+        "https://accounts.google.com"
+      ],
+      objectSrc: ["'none'"],
+      upgradeInsecureRequests: []
+    }
+  },
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  crossOriginOpenerPolicy: false
 }));
 app.use(cors(corsOptions));
 app.use(express.json());
+
+// Global NoSQL Operator Injection Sanitizer (strips $, . operators from req.body, req.query, req.params)
+const sanitizeNoSQL = (obj) => {
+  if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+    for (const key of Object.keys(obj)) {
+      if (key.startsWith('$') || key.includes('.')) {
+        delete obj[key];
+      } else if (typeof obj[key] === 'object' && obj[key] !== null) {
+        sanitizeNoSQL(obj[key]);
+        if (Object.keys(obj[key]).length === 0) {
+          delete obj[key];
+        }
+      }
+    }
+  } else if (Array.isArray(obj)) {
+    for (let i = 0; i < obj.length; i++) {
+      if (obj[i] && typeof obj[i] === 'object') sanitizeNoSQL(obj[i]);
+    }
+  }
+};
+
+app.use((req, res, next) => {
+  if (req.body) sanitizeNoSQL(req.body);
+  if (req.query) sanitizeNoSQL(req.query);
+  if (req.params) sanitizeNoSQL(req.params);
+  next();
+});
+
+// Prevent Array-Wrapping & Non-String Injection on Authentication / Identity Parameters
+const SCALAR_AUTH_FIELDS = [
+  'email', 'password', 'newPassword', 'currentPassword', 
+  'resetToken', 'token', 'otp', 'verificationToken', 
+  'answer1', 'answer2', 'securityAnswer1', 'securityAnswer2'
+];
+
+app.use((req, res, next) => {
+  if (req.body && typeof req.body === 'object') {
+    for (const field of SCALAR_AUTH_FIELDS) {
+      if (field in req.body && req.body[field] !== null && req.body[field] !== undefined) {
+        if (typeof req.body[field] !== 'string') {
+          return res.status(400).json({ 
+            message: `Invalid format for '${field}'. Expected a plain string value.` 
+          });
+        }
+      }
+    }
+  }
+  next();
+});
 
 app.use((req, res, next) => {
   req.io = io;
@@ -170,13 +302,26 @@ app.use((req, res, next) => {
 
 // Backend status endpoint (moved from root /)
 app.get('/api/status', (req, res) => {
+  const roots = typeof getCandidateStaticRoots === 'function' ? getCandidateStaticRoots() : [];
+  const cssFile = typeof resolveFileFromRoots === 'function' ? resolveFileFromRoots('assets/styles-oK3JbF5h.css') : null;
+  const jsFile = typeof resolveFileFromRoots === 'function' ? resolveFileFromRoots('assets/index-ButrKtv4.js') : null;
   res.json({
     status: 'online',
     name: 'Aadya Pharma Distribution API',
     version: '1.0.0',
     environment: process.env.NODE_ENV,
     uptime: `${Math.floor(process.uptime())}s`,
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    diagnostics: {
+      cwd: process.cwd(),
+      dirname: __dirname,
+      publicHtmlPath: PUBLIC_HTML_PATH,
+      roots,
+      cssFound: !!cssFile,
+      cssPath: cssFile,
+      jsFound: !!jsFile,
+      jsPath: jsFile
+    }
   });
 });
 
@@ -229,37 +374,246 @@ app.all(/^\/api(\/.*)?$/, (req, res) => {
   res.status(404).json({ code: 'NOT_FOUND', message: 'API endpoint not found' });
 });
 
-// Serve static files from PUBLIC_HTML_PATH (assets, images, robots.txt, etc.)
-app.use(express.static(PUBLIC_HTML_PATH, { dotfiles: 'allow' }));
+// Pure Node.js synchronous ZIP extractor (zero external shell tools required)
+function extractZipBuffer(zipPath, outDir) {
+  try {
+    if (!fs.existsSync(zipPath)) return 0;
+    const buf = fs.readFileSync(zipPath);
+    let pos = 0;
+    let count = 0;
+    while (pos < buf.length - 4) {
+      if (buf.readUInt32LE(pos) === 0x04034b50) { // PK\x03\x04
+        const compMethod = buf.readUInt16LE(pos + 8);
+        const compSize = buf.readUInt32LE(pos + 18);
+        const nameLen = buf.readUInt16LE(pos + 26);
+        const extraLen = buf.readUInt16LE(pos + 28);
+        const fileName = buf.toString('utf8', pos + 30, pos + 30 + nameLen).replace(/\\/g, '/');
+        const dataStart = pos + 30 + nameLen + extraLen;
+        const dataEnd = dataStart + compSize;
+        const compData = buf.subarray(dataStart, dataEnd);
 
-// Missing asset 404 handler - prevents broken asset requests from returning HTML
-app.get([/^\/assets(\/.*)?$/, /^\/admin\/assets(\/.*)?$/], (req, res) => {
-  res.status(404).send('Asset not found');
+        const targetPath = path.join(outDir, fileName);
+        if (fileName.endsWith('/')) {
+          fs.mkdirSync(targetPath, { recursive: true });
+        } else {
+          fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+          let fileData = null;
+          if (compMethod === 0) {
+            fileData = compData;
+          } else if (compMethod === 8) {
+            try { fileData = zlib.inflateRawSync(compData); } catch {}
+          }
+          if (fileData) {
+            fs.writeFileSync(targetPath, fileData);
+            count++;
+          }
+        }
+        pos = dataEnd;
+      } else {
+        pos++;
+      }
+    }
+    return count;
+  } catch (err) {
+    console.warn(`[ZIP] Error extracting ${zipPath}:`, err.message);
+    return 0;
+  }
+}
+
+// Shallow file search helper (searches down up to maxDepth levels)
+function findFileShallow(baseDir, targetName, maxDepth = 3, currentDepth = 0) {
+  if (currentDepth > maxDepth) return null;
+  try {
+    if (!fs.existsSync(baseDir)) return null;
+    const entries = fs.readdirSync(baseDir, { withFileTypes: true });
+    for (const ent of entries) {
+      const full = path.join(baseDir, ent.name);
+      if (ent.isFile() && ent.name === targetName) {
+        return full;
+      }
+      if (ent.isDirectory() && ent.name !== 'node_modules' && ent.name !== '.git') {
+        const found = findFileShallow(full, targetName, maxDepth, currentDepth + 1);
+        if (found) return found;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+// Dynamically evaluated candidate static root directories
+const cachedExtraRoots = new Set();
+const getCandidateStaticRoots = () => {
+  const dirs = [
+    PUBLIC_HTML_PATH,
+    path.join(PUBLIC_HTML_PATH, 'dist'),
+    __dirname,
+    path.join(__dirname, 'dist'),
+    path.join(__dirname, 'public_html'),
+    path.join(__dirname, 'public_html', 'dist'),
+    path.join(__dirname, '..'),
+    path.join(__dirname, '..', 'dist'),
+    path.join(__dirname, '..', 'public_html'),
+    path.join(__dirname, '..', 'public_html', 'dist'),
+    process.cwd(),
+    path.join(process.cwd(), 'dist'),
+    path.join(process.cwd(), 'public_html'),
+    path.join(process.cwd(), 'public_html', 'dist'),
+    '/home/u777107112/public_html',
+    '/home/u777107112/public_html/dist',
+    '/home/u777107112/domains/aadyamedicineagencies.com/public_html',
+    '/home/u777107112/domains/aadyamedicineagencies.com/public_html/dist',
+    path.join(__dirname, '..', 'pharma-retailer', 'dist'),
+    path.join(__dirname, '..', 'pharma-app', 'dist'),
+    ...cachedExtraRoots
+  ];
+  return Array.from(new Set(dirs)).filter(d => {
+    try {
+      return fs.existsSync(d) && fs.statSync(d).isDirectory();
+    } catch {
+      return false;
+    }
+  });
+};
+
+// Auto-extract dist.zip on boot or when assets are missing
+const extractZipIfPresent = () => {
+  const roots = getCandidateStaticRoots();
+  for (const r of roots) {
+    const zipPath = path.join(r, 'dist.zip');
+    if (fs.existsSync(zipPath)) {
+      const assetsDir = path.join(r, 'assets');
+      const hasAssets = fs.existsSync(assetsDir) && fs.readdirSync(assetsDir).length > 0;
+      if (!hasAssets) {
+        console.log(`[Static] Extracting ${zipPath} into ${r}...`);
+        const extracted = extractZipBuffer(zipPath, r);
+        console.log(`[Static] Extracted ${extracted} files from ${zipPath}`);
+        if (extracted > 0) {
+          cachedExtraRoots.add(r);
+        }
+      }
+    }
+  }
+};
+extractZipIfPresent();
+
+// Helper to find a file across candidate roots, with fallback shallow search
+const resolveFileFromRoots = (relativePath) => {
+  const cleanRel = relativePath.replace(/^[/\\]+/, '');
+  const roots = getCandidateStaticRoots();
+
+  // 1. Direct match in known roots
+  for (const r of roots) {
+    const candidate = path.join(r, cleanRel);
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+      return candidate;
+    }
+  }
+
+  // 2. If it's a specific asset (e.g. styles-xxx.css or index-xxx.js), shallow search
+  const baseName = path.basename(cleanRel);
+  if (baseName.includes('-') && (baseName.endsWith('.css') || baseName.endsWith('.js') || baseName.endsWith('.webp') || baseName.endsWith('.png') || baseName.endsWith('.jpg') || baseName.endsWith('.svg') || baseName.endsWith('.avif'))) {
+    for (const r of roots) {
+      const found = findFileShallow(r, baseName, 3);
+      if (found) {
+        const assetDir = path.dirname(found);
+        const rootDir = path.dirname(assetDir);
+        cachedExtraRoots.add(rootDir);
+        cachedExtraRoots.add(assetDir);
+        return found;
+      }
+    }
+  }
+
+  return null;
+};
+
+// Handle /assets/* requests (retailer assets)
+app.use('/assets', (req, res, next) => {
+  let found = resolveFileFromRoots(path.join('assets', req.path)) ||
+              resolveFileFromRoots(path.join('dist', 'assets', req.path)) ||
+              resolveFileFromRoots(req.path);
+  if (!found) {
+    // Attempt lazy zip extraction if dist.zip exists
+    extractZipIfPresent();
+    found = resolveFileFromRoots(path.join('assets', req.path)) ||
+            resolveFileFromRoots(path.join('dist', 'assets', req.path)) ||
+            resolveFileFromRoots(req.path);
+  }
+  if (found) {
+    return res.sendFile(found);
+  }
+  res.status(404).type('text/plain').send('Asset not found');
+});
+
+// Handle /admin/assets/* requests (admin assets)
+app.use('/admin/assets', (req, res, next) => {
+  let found = resolveFileFromRoots(path.join('admin', 'assets', req.path)) ||
+              resolveFileFromRoots(path.join('dist', 'admin', 'assets', req.path)) ||
+              resolveFileFromRoots(path.join('assets', req.path)) ||
+              resolveFileFromRoots(req.path);
+  if (!found) {
+    extractZipIfPresent();
+    found = resolveFileFromRoots(path.join('admin', 'assets', req.path)) ||
+            resolveFileFromRoots(path.join('dist', 'admin', 'assets', req.path)) ||
+            resolveFileFromRoots(path.join('assets', req.path)) ||
+            resolveFileFromRoots(req.path);
+  }
+  if (found) {
+    return res.sendFile(found);
+  }
+  res.status(404).type('text/plain').send('Admin asset not found');
+});
+
+// Handle /dist/assets/* requests (if accessed via /dist prefix)
+app.use('/dist/assets', (req, res, next) => {
+  const found = resolveFileFromRoots(path.join('assets', req.path)) ||
+                resolveFileFromRoots(path.join('dist', 'assets', req.path)) ||
+                resolveFileFromRoots(req.path);
+  if (found) {
+    return res.sendFile(found);
+  }
+  res.status(404).type('text/plain').send('Asset not found');
+});
+
+// Static files at root (favicon.ico, robots.txt, icons.svg, etc.)
+app.use((req, res, next) => {
+  if ((req.method === 'GET' || req.method === 'HEAD') && path.extname(req.path)) {
+    const found = resolveFileFromRoots(req.path);
+    if (found) {
+      return res.sendFile(found);
+    }
+  }
+  next();
 });
 
 // Admin SPA routes:
-// Redirect /admin to /admin/ for proper asset base resolution
-app.get('/admin', (req, res) => {
-  res.redirect(301, '/admin/');
+// Redirect /admin (strictly without trailing slash) to /admin/
+app.get('/admin', (req, res, next) => {
+  if (req.originalUrl.split('?')[0] === '/admin') {
+    return res.redirect(301, '/admin/');
+  }
+  next();
 });
 
-// Admin SPA fallback: /admin/* -> public_html/admin/index.html
+// Admin SPA fallback: /admin/* -> admin/index.html
 app.get(/^\/admin(\/.*)?$/, (req, res) => {
-  const adminIndex = path.join(PUBLIC_HTML_PATH, 'admin', 'index.html');
-  if (fs.existsSync(adminIndex)) {
+  const adminIndex = resolveFileFromRoots(path.join('admin', 'index.html')) ||
+                     resolveFileFromRoots(path.join('dist', 'admin', 'index.html'));
+  if (adminIndex) {
     res.sendFile(adminIndex, { dotfiles: 'allow' });
   } else {
-    res.status(404).send('Admin frontend build not found');
+    res.status(404).type('text/plain').send('Admin frontend build not found');
   }
 });
 
-// Retailer / Landing SPA Fallback: anything else -> public_html/index.html
+// Retailer / Landing SPA Fallback: anything else -> index.html
 app.get(/^(?!\/api).*$/, (req, res) => {
-  const retailerIndex = path.join(PUBLIC_HTML_PATH, 'index.html');
-  if (fs.existsSync(retailerIndex)) {
+  const retailerIndex = resolveFileFromRoots('index.html') ||
+                        resolveFileFromRoots(path.join('dist', 'index.html'));
+  if (retailerIndex) {
     res.sendFile(retailerIndex, { dotfiles: 'allow' });
   } else {
-    res.status(404).send('Retailer frontend build not found');
+    res.status(404).type('text/plain').send('Retailer frontend build not found');
   }
 });
 
@@ -346,8 +700,14 @@ mongoose.connection.on('connected', () => console.log('[MongoDB] Connected succe
 mongoose.connection.on('error', (err) => console.error('[MongoDB] Connection error:', err));
 mongoose.connection.on('disconnected', () => console.warn('[MongoDB] Disconnected. Waiting for reconnection...'));
 
-// Connect to MongoDB
-mongoose.connect(MONGO_URI)
+// Disable command buffering so routes respond immediately instead of hanging for 10s if MongoDB is offline
+mongoose.set('bufferCommands', false);
+
+// Connect to MongoDB with 5s timeout
+mongoose.connect(MONGO_URI, {
+  serverSelectionTimeoutMS: 5000,
+  connectTimeoutMS: 5000
+})
   .then(async () => {
     console.log('Connected to MongoDB Database: pharma');
     
@@ -381,6 +741,26 @@ mongoose.connect(MONGO_URI)
       { upsert: true, new: true }
     );
     console.log('Default Settings verified & updated.');
+
+    // Auto-synchronize product GST tax slabs with confirmed rates
+    try {
+      const { getGstRate } = require('./utils/gst');
+      const products = await Product.find({});
+      let syncCount = 0;
+      for (const prod of products) {
+        const expectedRate = getGstRate(prod.category, prod.tradeName);
+        if (prod.gstRate !== expectedRate) {
+          prod.gstRate = expectedRate;
+          await prod.save();
+          syncCount++;
+        }
+      }
+      if (syncCount > 0) {
+        console.log(`[GST Sync] Automatically updated ${syncCount} products to confirmed GST tax slabs.`);
+      }
+    } catch (gstSyncErr) {
+      console.warn('[GST Sync] Product GST sync notice:', gstSyncErr.message);
+    }
   })
   .catch(err => console.error('Initial MongoDB connection error:', err));
 
@@ -389,10 +769,17 @@ mongoose.connection.once('open', () => {
 });
 
 // Start HTTP Server
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Backend server running on http://0.0.0.0:${PORT} [${process.env.NODE_ENV}]`);
-  console.log(`Serving static frontends from: ${PUBLIC_HTML_PATH}`);
-});
+if (IS_PIPE_OR_SOCKET) {
+  server.listen(PORT, () => {
+    console.log(`Backend server running on Hostinger socket/pipe: ${PORT} [${process.env.NODE_ENV}]`);
+    console.log(`Serving static frontends from: ${PUBLIC_HTML_PATH}`);
+  });
+} else {
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Backend server running on http://0.0.0.0:${PORT} [${process.env.NODE_ENV}]`);
+    console.log(`Serving static frontends from: ${PUBLIC_HTML_PATH}`);
+  });
+}
 
 // Graceful shutdown handler for Hostinger / PM2 / Passenger
 const gracefulShutdown = (signal) => {

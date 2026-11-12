@@ -27,7 +27,6 @@ const InvoiceSchema = new mongoose.Schema({
   irnStatus: { type: String, enum: ['Generated', 'Failed', 'Pending'], default: 'Pending' }
 }, { timestamps: true });
 
-InvoiceSchema.index({ invoiceNo: 1 });
 InvoiceSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('Invoice', InvoiceSchema);

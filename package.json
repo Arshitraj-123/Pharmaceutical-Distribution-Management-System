@@ -1,0 +1,12 @@
+{
+  "name": "pharmaceutical-distribution-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Aadya Medicine Agencies - Pharmaceutical Distribution Management System",
+  "scripts": {
+    "build": "powershell -ExecutionPolicy Bypass -File ./build-dist.ps1",
+    "build:dist": "powershell -ExecutionPolicy Bypass -File ./build-dist.ps1",
+    "build:admin": "npm --prefix pharma-app run build",
+    "build:retailer": "npm --prefix pharma-retailer run build"
+  }
+}

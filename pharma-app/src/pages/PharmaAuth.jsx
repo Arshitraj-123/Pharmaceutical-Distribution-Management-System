@@ -32,9 +32,7 @@ function LeftPanel({ viewMode }) {
   return (
     <div className="relative hidden w-1/2 flex-col justify-center overflow-hidden bg-brand-dark p-12 text-white lg:flex">
       <div className="absolute top-8 left-12 flex items-center gap-3 z-20">
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-status-success-solid shadow-lg">
-          <LinkIcon className="h-5 w-5 text-white" />
-        </div>
+        <img src="/admin/favicon.png" alt="Aadya Medicine Agencies" className="h-10 w-10 rounded-lg shadow-lg object-contain bg-white/10 p-1" />
         <div className="flex flex-col">
           <span className="text-xl font-bold tracking-wide text-white">Aadya Medicine Agencies</span>
         </div>
@@ -384,15 +382,11 @@ function LoginRegisterForms({ viewMode, setViewMode, onLogin }) {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="mb-1 block text-sm font-medium">Role</label>
-                  <select value={regForm.role} onChange={e => setRegForm({...regForm, role: e.target.value})} className={`w-full rounded-lg border ${errors.role?'border-red-500':'border-slate-200'} px-3 py-2 text-sm bg-white`}>
-                    <option value="">Select</option><option value="Manager">Manager</option><option value="Staff">Staff</option>
-                  </select>
+                  <input type="text" value={regForm.role} onChange={e => setRegForm({...regForm, role: e.target.value})} placeholder="e.g. Manager, Staff" className={`w-full rounded-lg border ${errors.role?'border-red-500':'border-slate-200'} px-3 py-2 text-sm bg-white`} />
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium">Branch</label>
-                  <select value={regForm.branch} onChange={e => setRegForm({...regForm, branch: e.target.value})} className={`w-full rounded-lg border ${errors.branch?'border-red-500':'border-slate-200'} px-3 py-2 text-sm bg-white`}>
-                    <option value="">Select</option><option value="HQ">HQ</option><option value="Patna">Patna</option>
-                  </select>
+                  <input type="text" value={regForm.branch} onChange={e => setRegForm({...regForm, branch: e.target.value})} placeholder="e.g. HQ, Patna" className={`w-full rounded-lg border ${errors.branch?'border-red-500':'border-slate-200'} px-3 py-2 text-sm bg-white`} />
                 </div>
               </div>
               <div><label className="mb-1 block text-sm font-medium">Email</label><input type="email" value={regForm.email} onChange={e => setRegForm({...regForm, email: e.target.value})} className={`w-full rounded-lg border ${errors.email?'border-red-500':'border-slate-200'} px-3 py-2 text-sm`} /></div>
@@ -627,7 +621,7 @@ function ForgotPasswordForms({ viewMode, setViewMode, resetEmail, setResetEmail 
           <div className="space-y-4">
             <div>
               <label className="mb-1.5 block text-sm font-medium">Work email address <span className="text-red-500">*</span></label>
-              <input type="email" value={resetEmail} onChange={e => setResetEmail(e.target.value)} placeholder="yourname@adhyapharma.in" className="w-full rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none focus:border-slate-900" />
+              <input type="email" value={resetEmail} onChange={e => setResetEmail(e.target.value)} placeholder="aadyamedicineagencies@gmail.com" className="w-full rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none focus:border-slate-900" />
             </div>
             
             <div>
@@ -644,7 +638,7 @@ function ForgotPasswordForms({ viewMode, setViewMode, resetEmail, setResetEmail 
 
             <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg flex gap-3 text-amber-800 text-sm">
               <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
-              <div>If you don't receive the OTP within 2 minutes, contact your system administrator at admin@adhyapharma.in</div>
+              <div>If you don't receive the OTP within 2 minutes, contact your system administrator at aadyamedicineagencies@gmail.com</div>
             </div>
 
             <button onClick={async () => { 
@@ -680,7 +674,7 @@ function ForgotPasswordForms({ viewMode, setViewMode, resetEmail, setResetEmail 
           <div className="mb-6 text-center">
             <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-green-50 text-green-600 shadow-sm"><Mail className="h-7 w-7" /></div>
             <h2 className="text-2xl font-bold text-slate-900">Enter verification code</h2>
-            <p className="mt-2 text-sm text-slate-500">We sent a 4-digit OTP to <br/><span className="font-semibold text-slate-800">{resetEmail ? resetEmail.replace(/(.{1}).*(@.*)/, "$1***$2") : "r***h@adhyapharma.in"}</span></p>
+            <p className="mt-2 text-sm text-slate-500">We sent a 4-digit OTP to <br/><span className="font-semibold text-slate-800">{resetEmail ? resetEmail.replace(/(.{1}).*(@.*)/, "$1***$2") : "a***s@gmail.com"}</span></p>
           </div>
           {renderProgress(2)}
 

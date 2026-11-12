@@ -18,12 +18,7 @@ export function SecurityTab({ pwdPolicy, setPwdPolicy, accessCtrl, setAccessCtrl
                                 </div>
                                 <div>
                                     <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 8 }}>Password expiry</label>
-                                    <select value={pwdPolicy.expiry} onChange={e => setPwdPolicy(p => ({ ...p, expiry: e.target.value }))} style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                        <option>90 days</option>
-                                        <option>60 days</option>
-                                        <option>30 days</option>
-                                        <option>Never</option>
-                                    </select>
+                                    <input type="text" value={pwdPolicy.expiry} onChange={e => setPwdPolicy(p => ({ ...p, expiry: e.target.value }))} placeholder="e.g. 90 days" style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                                 </div>
                                 <div>
                                     <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 8 }}>Prevent password reuse</label>
@@ -72,23 +67,12 @@ export function SecurityTab({ pwdPolicy, setPwdPolicy, accessCtrl, setAccessCtrl
                             <div className="grid-responsive grid-2-col" style={{ marginBottom: 24, gap: 24 }}>
                                 <div>
                                     <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 8 }}>Session timeout</label>
-                                    <select value={accessCtrl.timeout} onChange={e => setAccessCtrl(p => ({ ...p, timeout: e.target.value }))} style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                        <option>30 minutes</option>
-                                        <option>1 hour</option>
-                                        <option>4 hours</option>
-                                        <option>8 hours</option>
-                                        <option>Never</option>
-                                    </select>
+                                    <input type="text" value={accessCtrl.timeout} onChange={e => setAccessCtrl(p => ({ ...p, timeout: e.target.value }))} placeholder="e.g. 30 minutes, 1 hour" style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                                     {accessCtrl.timeout === "Never" && <div style={{ fontSize: 10, color: B.red, marginTop: 4, display: "flex", alignItems: "center", gap: 4 }}><i className="ti ti-alert-triangle" /> Not recommended</div>}
                                 </div>
                                 <div>
                                     <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 8 }}>Maximum concurrent sessions per user</label>
-                                    <select value={accessCtrl.concurrent} onChange={e => setAccessCtrl(p => ({ ...p, concurrent: e.target.value }))} style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                        <option>1</option>
-                                        <option>2</option>
-                                        <option>3</option>
-                                        <option>Unlimited</option>
-                                    </select>
+                                    <input type="text" value={accessCtrl.concurrent} onChange={e => setAccessCtrl(p => ({ ...p, concurrent: e.target.value }))} placeholder="e.g. 1, 2, Unlimited" style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                                 </div>
                                 <div>
                                     <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 8 }}>Login attempt lockout</label>
@@ -100,12 +84,7 @@ export function SecurityTab({ pwdPolicy, setPwdPolicy, accessCtrl, setAccessCtrl
                                 </div>
                                 <div>
                                     <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 8 }}>Lockout duration</label>
-                                    <select value={accessCtrl.duration} onChange={e => setAccessCtrl(p => ({ ...p, duration: e.target.value }))} style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                        <option>15 minutes</option>
-                                        <option>30 minutes</option>
-                                        <option>1 hour</option>
-                                        <option>24 hours</option>
-                                    </select>
+                                    <input type="text" value={accessCtrl.duration} onChange={e => setAccessCtrl(p => ({ ...p, duration: e.target.value }))} placeholder="e.g. 15 minutes, 1 hour" style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                                 </div>
                             </div>
 
@@ -140,18 +119,8 @@ export function SecurityTab({ pwdPolicy, setPwdPolicy, accessCtrl, setAccessCtrl
 
                             <div style={{ display: "flex", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
                                 <input type="date" style={{ height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }} />
-                                <select style={{ height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                    <option>All users</option>
-                                    <option>Admin (Rajesh Kumar)</option>
-                                    <option>Priya Sharma</option>
-                                </select>
-                                <select style={{ height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                    <option>All actions</option>
-                                    <option>Login</option>
-                                    <option>Data change</option>
-                                    <option>Export</option>
-                                    <option>Delete</option>
-                                </select>
+                                <input placeholder="Filter user..." style={{ height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
+                                <input placeholder="Filter action..." style={{ height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                                 <div style={{ position: "relative", flex: 1, minWidth: 150 }}>
                                     <i className="ti ti-search" style={{ position: "absolute", left: 10, top: 9, color: B.textMuted, fontSize: 14 }} />
                                     <input placeholder="Search audit logs..." style={{ width: "100%", height: 32, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px 0 32px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />

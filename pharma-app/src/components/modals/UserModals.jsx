@@ -15,7 +15,7 @@ export function ProfileModal({ onClose, onLogout, currentUser }) {
                         </div>
                         <div>
                             <div style={{ fontSize: 16, fontWeight: 600, color: B.textPrimary }}>{currentUser && currentUser.fullName ? currentUser.fullName : 'Admin'}</div>
-                            <div style={{ fontSize: 12, color: B.textSecondary }}>{currentUser && currentUser.email ? currentUser.email : 'admin@adhyapharma.in'}</div>
+                            <div style={{ fontSize: 12, color: B.textSecondary }}>{currentUser && currentUser.email ? currentUser.email : 'aadyamedicineagencies@gmail.com'}</div>
                             <div style={{ fontSize: 11, color: B.navyMid, fontWeight: 500, marginTop: 4 }}>{currentUser && currentUser.role ? currentUser.role : 'Operations Manager'}</div>
                         </div>
                     </div>
@@ -73,7 +73,7 @@ export function NewUserModal({ onClose }) {
                         </div>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Email Address *</label>
-                            <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="e.g. ramesh@adhyapharma.in"
+                            <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="e.g. staff@aadyamedicine.com"
                                 style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                         </div>
                     </div>
@@ -81,24 +81,13 @@ export function NewUserModal({ onClose }) {
                     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 16 }}>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Role *</label>
-                            <select value={role} onChange={e => setRole(e.target.value)}
-                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                <option value="">Select role…</option>
-                                <option value="Operations Manager">Operations Manager</option>
-                                <option value="Accounts Executive">Accounts Executive</option>
-                                <option value="Warehouse Incharge">Warehouse Incharge</option>
-                                <option value="Delivery Staff">Delivery Staff</option>
-                            </select>
+                            <input type="text" value={role} onChange={e => setRole(e.target.value)} placeholder="e.g. Operations Manager, Staff"
+                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                         </div>
                         <div>
                             <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Branch *</label>
-                            <select value={branch} onChange={e => setBranch(e.target.value)}
-                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit" }}>
-                                <option value="">Select branch…</option>
-                                <option value="Head Office">Head Office</option>
-                                <option value="Muzaffarpur">Muzaffarpur</option>
-                                <option value="Gaya">Gaya</option>
-                            </select>
+                            <input type="text" value={branch} onChange={e => setBranch(e.target.value)} placeholder="e.g. Head Office, Patna"
+                                style={{ width: "100%", height: 34, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, fontFamily: "inherit", boxSizing: "border-box" }} />
                         </div>
                     </div>
 
