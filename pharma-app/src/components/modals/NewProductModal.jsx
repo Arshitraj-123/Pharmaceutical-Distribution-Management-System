@@ -3,57 +3,84 @@ import { B } from '../../theme.js';
 import api from '../../api/axios';
 import { CATEGORIES_LIST, getCategoryGstRate } from '../../utils/gst.js';
 
-export function NewProductModal({ onClose, onProductCreated }) {
-    const [tradeName, setTradeName] = useState("");
-    const [genericName, setGenericName] = useState("");
-    const [category, setCategory] = useState("drops");
-    const [customCategory, setCustomCategory] = useState("");
-    const [companyId, setCompanyId] = useState("");
-    const [customCompany, setCustomCompany] = useState("");
-    const [isNewCompany, setIsNewCompany] = useState(false);
-    const [sku, setSku] = useState("");
-    const [packing, setPacking] = useState("");
-    const [schedule, setSchedule] = useState("OTC");
-    const [hsnCode, setHsnCode] = useState("3004");
-    const [gstRate, setGstRate] = useState("5");
-    const [mrp, setMrp] = useState("");
-    const [ptr, setPtr] = useState("");
-    const [description, setDescription] = useState("");
+function resolveCategorySlug(rawCategory) {
+    if (!rawCategory) return "drops";
+    const norm = String(rawCategory).toLowerCase().trim().replace(/\s+/g, '-');
+    const matched = CATEGORIES_LIST.find(
+        c => c.slug === rawCategory || c.slug === norm || c.name.toLowerCase() === String(rawCategory).toLowerCase().trim()
+    );
+    return matched ? matched.slug : rawCategory;
+}
 
-    // Initial stock (optional)
-    const [addInitialStock, setAddInitialStock] = useState(false);
-    const [batchNo, setBatchNo] = useState("");
-    const [expiryDate, setExpiryDate] = useState("");
-    const [qty, setQty] = useState("");
-    const [rackLocation, setRackLocation] = useState("");
+function formatMonthInput(dateVal) {
+    if (!dateVal) return "";
+    const d = new Date(dateVal);
+    if (Number.isNaN(d.getTime())) return "";
+    const year = d.getFullYear();
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    return `${year}-${month}`;
+}
+
+export function NewProductModal({ onClose, onProductCreated, onProductUpdated, productToEdit = null, existingBatch = null }) {
+    const isEditMode = Boolean(productToEdit && productToEdit._id);
+
+    const [tradeName, setTradeName] = useState(productToEdit?.tradeName || "");
+    const [genericName, setGenericName] = useState(productToEdit?.genericName || "");
+    const [category, setCategory] = useState(() => resolveCategorySlug(productToEdit?.category));
+    const [customCategory, setCustomCategory] = useState("");
+    const [companyId, setCompanyId] = useState(productToEdit?.companyId?._id || productToEdit?.companyId || "");
+    const [customCompany, setCustomCompany] = useState(productToEdit?.companyId?.name || productToEdit?.companyName || "");
+    const [sku, setSku] = useState(productToEdit?.sku || "");
+    const [packing, setPacking] = useState(productToEdit?.packing || "");
+    const [schedule, setSchedule] = useState(productToEdit?.schedule || "OTC");
+    const [hsnCode, setHsnCode] = useState(productToEdit?.hsnCode || "3004");
+    const [gstRate, setGstRate] = useState(() => {
+        if (productToEdit && productToEdit.gstRate !== undefined && productToEdit.gstRate !== null) {
+            return String(productToEdit.gstRate);
+        }
+        return "5";
+    });
+    const [mrp, setMrp] = useState(productToEdit?.mrp !== undefined ? String(productToEdit.mrp) : "");
+    const [ptr, setPtr] = useState(productToEdit?.ptr !== undefined ? String(productToEdit.ptr) : "");
+    const [description, setDescription] = useState(productToEdit?.description || "");
+
+    // Initial / Existing Batch Stock
+    const [addInitialStock, setAddInitialStock] = useState(Boolean(existingBatch));
+    const [batchNo, setBatchNo] = useState(existingBatch?.batchNo || "");
+    const [expiryDate, setExpiryDate] = useState(() => formatMonthInput(existingBatch?.expiryDate));
+    const [qty, setQty] = useState(existingBatch?.qtyAvailable !== undefined ? String(existingBatch.qtyAvailable) : "");
+    const [rackLocation, setRackLocation] = useState(existingBatch?.rackLocation || "");
     const [supplierInvoiceNo, setSupplierInvoiceNo] = useState("");
 
     const [suppliersList, setSuppliersList] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
 
+    const categoryInList = CATEGORIES_LIST.some(c => c.slug === category);
+
     useEffect(() => {
         const loadCompanies = async () => {
             try {
                 const res = await api.get('/products/companies');
-                setSuppliersList(res.data || []);
-                if (res.data && res.data.length > 0) {
-                    setCompanyId(res.data[0]._id);
+                const list = res.data || [];
+                setSuppliersList(list);
+                if (!isEditMode && list.length > 0 && !companyId) {
+                    setCompanyId(list[0]._id);
                 }
             } catch (err) {
                 console.error("Failed to load companies:", err);
             }
         };
         loadCompanies();
-    }, []);
+    }, [isEditMode]);
 
-    // Auto-generate SKU preview
+    // Auto-generate SKU preview only when creating a new product
     useEffect(() => {
-        if (tradeName && !sku) {
+        if (!isEditMode && tradeName && !sku) {
             const prefix = tradeName.replace(/[^a-zA-Z0-9]/g, '').substring(0, 4).toUpperCase() || 'PROD';
             setSku(`SKU-${prefix}-${Math.floor(100 + Math.random() * 900)}`);
         }
-    }, [tradeName, sku]);
+    }, [tradeName, sku, isEditMode]);
 
     // Calculate Retailer Margin %
     const numMrp = parseFloat(mrp) || 0;
@@ -86,8 +113,8 @@ export function NewProductModal({ onClose, onProductCreated }) {
         }
 
         if (addInitialStock) {
-            if (!batchNo.trim() || !expiryDate || !qty || parseInt(qty) <= 0) {
-                setError("Please fill all initial stock fields (Batch, Expiry, Qty) or uncheck initial stock.");
+            if (!batchNo.trim() || !expiryDate || !qty || parseInt(qty, 10) <= 0) {
+                setError("Please fill all stock batch fields (Batch, Expiry, Qty) or uncheck stock batch.");
                 return;
             }
         }
@@ -95,46 +122,71 @@ export function NewProductModal({ onClose, onProductCreated }) {
         try {
             setLoading(true);
 
-            const matchedCompany = suppliersList.find(s => s._id === companyId || s.name?.toLowerCase() === customCompany.trim().toLowerCase());
-            const resolvedCompanyId = matchedCompany ? matchedCompany._id : (companyId && suppliersList.find(s => s._id === companyId) ? companyId : undefined);
-            const resolvedCompanyName = resolvedCompanyId ? undefined : (customCompany.trim() || undefined);
+            const typedCompany = customCompany.trim();
+            let resolvedCompanyId;
+            let resolvedCompanyName;
+
+            if (typedCompany) {
+                const matchedByName = suppliersList.find(
+                    s => s.name?.toLowerCase() === typedCompany.toLowerCase()
+                );
+                if (matchedByName) {
+                    resolvedCompanyId = matchedByName._id;
+                } else {
+                    resolvedCompanyName = typedCompany;
+                }
+            } else if (companyId) {
+                resolvedCompanyId = companyId;
+            }
+
+            const resolvedCategory = category === "other" && customCategory.trim()
+                ? customCategory.trim()
+                : category.trim();
 
             const payload = {
                 tradeName: tradeName.trim(),
                 genericName: genericName.trim(),
-                category: category.trim(),
+                category: resolvedCategory,
                 companyId: resolvedCompanyId,
                 companyName: resolvedCompanyName,
                 sku: sku.trim(),
                 packing: packing.trim() || "Standard Pack",
-                schedule,
+                schedule: schedule.trim() || "OTC",
                 hsnCode: hsnCode.trim(),
-                gstRate: parseFloat(gstRate) || 0,
+                gstRate: gstRate !== "" && !Number.isNaN(parseFloat(gstRate)) ? parseFloat(gstRate) : 0,
                 mrp: parseFloat(mrp),
                 ptr: parseFloat(ptr),
                 description: description.trim(),
                 initialBatch: addInitialStock ? {
+                    batchId: existingBatch?._id || undefined,
                     batchNo: batchNo.trim(),
                     expiryDate,
-                    qty: parseInt(qty),
+                    qty: parseInt(qty, 10),
                     rackLocation: rackLocation.trim(),
                     supplierInvoiceNo: supplierInvoiceNo.trim()
                 } : undefined
             };
 
-            const res = await api.post('/products', payload);
+            let res;
+            if (isEditMode) {
+                res = await api.put(`/products/${productToEdit._id}`, payload);
+            } else {
+                res = await api.post('/products', payload);
+            }
 
-            // Notify app listeners to refresh inventory tables
+            // Notify app listeners to refresh inventory & product tables
             window.dispatchEvent(new Event('inventory-updated'));
             window.dispatchEvent(new Event('products-updated'));
 
-            if (onProductCreated) {
+            if (isEditMode && onProductUpdated) {
+                onProductUpdated(res.data.product);
+            } else if (!isEditMode && onProductCreated) {
                 onProductCreated(res.data.product);
             }
             onClose();
         } catch (err) {
-            console.error("Failed to create product:", err);
-            setError(err.response?.data?.message || "Failed to create product. Please verify fields.");
+            console.error(`Failed to ${isEditMode ? 'update' : 'create'} product:`, err);
+            setError(err.response?.data?.message || `Failed to ${isEditMode ? 'update' : 'create'} product. Please verify fields.`);
         } finally {
             setLoading(false);
         }
@@ -147,13 +199,15 @@ export function NewProductModal({ onClose, onProductCreated }) {
                 <div style={{ padding: "16px 20px", borderBottom: `1px solid ${B.border}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <div>
                         <div style={{ fontSize: 16, fontWeight: 600, color: B.textPrimary, display: "flex", alignItems: "center", gap: 8 }}>
-                            <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 26, height: 26, borderRadius: 6, background: "#E6F4EA", color: "#137333", fontSize: 14 }}>
-                                <i className="ti ti-box" />
+                            <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 26, height: 26, borderRadius: 6, background: isEditMode ? "#EFF6FF" : "#E6F4EA", color: isEditMode ? "#1D4ED8" : "#137333", fontSize: 14 }}>
+                                <i className={`ti ${isEditMode ? "ti-edit" : "ti-box"}`} />
                             </span>
-                            Add New Product to Catalog
+                            {isEditMode ? `Edit Product: ${productToEdit.tradeName}` : "Add New Product to Catalog"}
                         </div>
                         <div style={{ fontSize: 11, color: B.textSecondary, marginTop: 2 }}>
-                            Create master product profile · Automatic announcement banner on Retailer Portal
+                            {isEditMode
+                                ? "Update master product profile · Syncs immediately with Admin Catalog & Retailer Portal"
+                                : "Create master product profile · Automatic announcement banner on Retailer Portal"}
                         </div>
                     </div>
                     <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", color: B.textMuted, fontSize: 20, display: "flex" }} aria-label="Close">
@@ -170,12 +224,21 @@ export function NewProductModal({ onClose, onProductCreated }) {
                         </div>
                     )}
 
-                    {/* Server Announcement Guard Alert */}
-                    <div style={{ marginBottom: 16, padding: "10px 14px", background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: 8, display: "flex", alignItems: "flex-start", gap: 10 }}>
-                        <i className="ti ti-speakerphone" style={{ fontSize: 18, color: "#16A34A", marginTop: 1 }} />
-                        <div style={{ fontSize: 11, color: "#166534", lineHeight: 1.4 }}>
-                            <strong style={{ display: "block", marginBottom: 2 }}>📢 Automatic Retailer Live Announcement</strong>
-                            Saving this product will instantly publish a <strong>"NEW PRODUCT IS ADDED IN OUR CATEGORY"</strong> banner across the Retailer Portal with verified details, keeping all connected retailers up to date.
+                    {/* Announcement / Sync Notice */}
+                    <div style={{ marginBottom: 16, padding: "10px 14px", background: isEditMode ? "#EFF6FF" : "#F0FDF4", border: `1px solid ${isEditMode ? "#BFDBFE" : "#BBF7D0"}`, borderRadius: 8, display: "flex", alignItems: "flex-start", gap: 10 }}>
+                        <i className={`ti ${isEditMode ? "ti-refresh" : "ti-speakerphone"}`} style={{ fontSize: 18, color: isEditMode ? "#2563EB" : "#16A34A", marginTop: 1 }} />
+                        <div style={{ fontSize: 11, color: isEditMode ? "#1E40AF" : "#166534", lineHeight: 1.4 }}>
+                            {isEditMode ? (
+                                <>
+                                    <strong style={{ display: "block", marginBottom: 2 }}>Live Catalog Synchronization</strong>
+                                    Any changes saved here will update the Admin Dashboard product list, Banner, and Our Products section across the Retailer Portal.
+                                </>
+                            ) : (
+                                <>
+                                    <strong style={{ display: "block", marginBottom: 2 }}>📢 Automatic Retailer Live Announcement</strong>
+                                    Saving this product will instantly publish a <strong>"NEW PRODUCT IS ADDED IN OUR CATEGORY"</strong> banner across the Retailer Portal with verified details, keeping all connected retailers up to date.
+                                </>
+                            )}
                         </div>
                     </div>
 
@@ -222,6 +285,9 @@ export function NewProductModal({ onClose, onProductCreated }) {
                                         }}
                                         style={{ width: "100%", height: 36, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, boxSizing: "border-box", fontFamily: "inherit" }}
                                     >
+                                        {!categoryInList && category && (
+                                            <option value={category}>{category}</option>
+                                        )}
                                         {CATEGORIES_LIST.map(cat => (
                                             <option key={cat.slug} value={cat.slug}>
                                                 {cat.name} — {cat.rate} GST
@@ -275,7 +341,7 @@ export function NewProductModal({ onClose, onProductCreated }) {
                                         value={customCompany}
                                         onChange={e => {
                                             setCustomCompany(e.target.value);
-                                            setIsNewCompany(true);
+                                            setCompanyId("");
                                         }}
                                         placeholder="Enter Manufacturer Name (e.g. Cipla, Sun Pharma)"
                                         style={{ width: "100%", height: 36, border: `1px solid ${B.border}`, borderRadius: 8, fontSize: 12, padding: "0 10px", background: B.surface, color: B.textPrimary, boxSizing: "border-box", fontFamily: "inherit" }}
@@ -382,7 +448,7 @@ export function NewProductModal({ onClose, onProductCreated }) {
                             />
                         </div>
 
-                        {/* Section 4: Initial Batch / Inventory Stock (Optional) */}
+                        {/* Section 4: Initial / Primary Batch / Inventory Stock */}
                         <div style={{ marginBottom: 16, border: `1px solid ${B.border}`, borderRadius: 10, overflow: "hidden" }}>
                             <div
                                 onClick={() => setAddInitialStock(!addInitialStock)}
@@ -393,14 +459,19 @@ export function NewProductModal({ onClose, onProductCreated }) {
                                         type="checkbox"
                                         checked={addInitialStock}
                                         onChange={e => setAddInitialStock(e.target.checked)}
+                                        onClick={e => e.stopPropagation()}
                                         style={{ cursor: "pointer" }}
                                     />
                                     <span style={{ fontSize: 12, fontWeight: 600, color: B.textPrimary }}>
-                                        Receive Initial Stock / Opening Batch (GRN)
+                                        {isEditMode && existingBatch
+                                            ? "Update Primary Stock Batch Details (GRN)"
+                                            : "Receive Initial Stock / Opening Batch (GRN)"}
                                     </span>
                                 </div>
                                 <span style={{ fontSize: 11, color: B.textMuted }}>
-                                    {addInitialStock ? "Will create active batch & purchase record" : "Click to add initial stock batch"}
+                                    {addInitialStock
+                                        ? (isEditMode && existingBatch ? "Will update linked inventory batch" : "Will create active batch & purchase record")
+                                        : "Click to manage stock batch"}
                                 </span>
                             </div>
 
@@ -427,7 +498,7 @@ export function NewProductModal({ onClose, onProductCreated }) {
                                             />
                                         </div>
                                         <div>
-                                            <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>Opening Qty *</label>
+                                            <label style={{ fontSize: 11, fontWeight: 500, color: B.textSecondary, display: "block", marginBottom: 4 }}>{isEditMode && existingBatch ? "Available Qty *" : "Opening Qty *"}</label>
                                             <input
                                                 type="number"
                                                 min="1"
@@ -487,15 +558,80 @@ export function NewProductModal({ onClose, onProductCreated }) {
                             {loading ? (
                                 <>
                                     <i className="ti ti-loader" style={{ display: "inline-block", animation: "spin 1s linear infinite" }} />
-                                    Saving & Announcing...
+                                    {isEditMode ? "Saving Changes..." : "Saving & Announcing..."}
                                 </>
                             ) : (
                                 <>
-                                    <i className="ti ti-plus" />
-                                    Save Product & Broadcast
+                                    <i className={`ti ${isEditMode ? "ti-check" : "ti-plus"}`} />
+                                    {isEditMode ? "Save Product Changes" : "Save Product & Broadcast"}
                                 </>
                             )}
                         </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+export function EditProductModal({ product, existingBatch, onClose, onProductUpdated }) {
+    return (
+        <NewProductModal
+            productToEdit={product}
+            existingBatch={existingBatch}
+            onClose={onClose}
+            onProductUpdated={onProductUpdated}
+        />
+    );
+}
+
+export function ViewProductModal({ product, totalStock = 0, batches = [], onClose, onEdit }) {
+    if (!product) return null;
+    const catMatch = CATEGORIES_LIST.find(c => c.slug === product.category || c.name.toLowerCase() === String(product.category || "").toLowerCase());
+    const catName = catMatch ? catMatch.name : (product.category || "General");
+    const marginPercent = product.mrp > 0 && product.ptr > 0
+        ? (((product.mrp - product.ptr) / product.mrp) * 100).toFixed(1)
+        : "0.0";
+
+    return (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1100, backdropFilter: "blur(2px)" }}>
+            <div style={{ background: B.white, borderRadius: 14, width: "min(620px, 95vw)", maxHeight: "90vh", overflow: "auto", boxShadow: "0 12px 40px rgba(0,0,0,0.22)" }}>
+                <div style={{ padding: "16px 20px", borderBottom: `1px solid ${B.border}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div>
+                        <div style={{ fontSize: 16, fontWeight: 600, color: B.textPrimary }}>{product.tradeName}</div>
+                        <div style={{ fontSize: 11, color: B.textSecondary, marginTop: 2 }}>SKU: {product.sku} · {catName}</div>
+                    </div>
+                    <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", color: B.textMuted, fontSize: 20 }}>
+                        <i className="ti ti-x" aria-hidden="true" />
+                    </button>
+                </div>
+                <div style={{ padding: "18px 20px", fontSize: 12, color: B.textSecondary, lineHeight: 1.7 }}>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 14 }}>
+                        <div><strong>Trade Name:</strong> <span style={{ color: B.textPrimary }}>{product.tradeName}</span></div>
+                        <div><strong>Generic / Salt:</strong> <span style={{ color: B.textPrimary }}>{product.genericName || "—"}</span></div>
+                        <div><strong>Manufacturer:</strong> <span style={{ color: B.textPrimary }}>{product.companyId?.name || "Aadya Medicine Agencies"}</span></div>
+                        <div><strong>Category:</strong> <span style={{ color: B.textPrimary }}>{catName}</span></div>
+                        <div><strong>Packing:</strong> <span style={{ color: B.textPrimary }}>{product.packing || "Standard Pack"}</span></div>
+                        <div><strong>Schedule:</strong> <span style={{ color: B.textPrimary }}>{product.schedule || "OTC"}</span></div>
+                        <div><strong>HSN Code:</strong> <span style={{ color: B.textPrimary }}>{product.hsnCode || "—"}</span></div>
+                        <div><strong>GST Rate:</strong> <span style={{ color: B.textPrimary }}>{product.gstRate ?? 5}%</span></div>
+                        <div><strong>MRP:</strong> <span style={{ color: B.textPrimary, fontWeight: 600 }}>₹{product.mrp}</span></div>
+                        <div><strong>PTR (Selling Price):</strong> <span style={{ color: B.navy, fontWeight: 600 }}>₹{product.ptr} ({marginPercent}% margin)</span></div>
+                        <div><strong>Total Warehouse Stock:</strong> <span style={{ color: totalStock > 0 ? "#059669" : B.red, fontWeight: 600 }}>{totalStock} units ({batches.length} batch{batches.length === 1 ? "" : "es"})</span></div>
+                    </div>
+                    {product.description && (
+                        <div style={{ padding: "10px 12px", background: B.surface, borderRadius: 8, border: `1px solid ${B.border}`, marginBottom: 16 }}>
+                            <strong style={{ display: "block", marginBottom: 4, color: B.textPrimary }}>Description / Indications</strong>
+                            <div>{product.description}</div>
+                        </div>
+                    )}
+                    <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+                        {onEdit && (
+                            <button onClick={() => { onClose(); onEdit(product); }} style={{ padding: "8px 16px", border: "none", borderRadius: 8, background: B.navy, fontSize: 12, fontWeight: 500, color: B.white, cursor: "pointer" }}>
+                                <i className="ti ti-edit" style={{ marginRight: 5 }} /> Edit Product
+                            </button>
+                        )}
+                        <button onClick={onClose} style={{ padding: "8px 16px", border: `1px solid ${B.border}`, borderRadius: 8, background: B.white, fontSize: 12, color: B.textPrimary, cursor: "pointer" }}>Close</button>
                     </div>
                 </div>
             </div>

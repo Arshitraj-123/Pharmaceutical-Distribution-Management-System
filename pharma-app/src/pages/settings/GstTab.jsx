@@ -52,11 +52,11 @@ export function GstTab({ gstVerified, setGstVerified, eInvoiceEnabled, setEInvoi
         </div>
       </Card>
 
-      {/* CARD: Confirmed Category GST Tax Slabs (25 Categories) */}
+      {/* CARD: Confirmed Category GST Tax Slabs */}
       <Card>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 600, color: B.navy }}>Confirmed Category GST Tax Slabs (25 Categories)</div>
+            <div style={{ fontSize: 14, fontWeight: 600, color: B.navy }}>Confirmed Category GST Tax Slabs ({CATEGORIES_LIST.length} Categories)</div>
             <div style={{ fontSize: 11, color: B.textSecondary, marginTop: 2 }}>
               Active tax rates applied across Retailer Web Purchase, Cart, Checkout, Order Placement &amp; Admin Invoice Generation
             </div>

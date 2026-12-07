@@ -1,21 +1,44 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { io } from 'socket.io-client';
 import { B } from '../theme.js';
 import { PageHeader, KPICard, Card, SearchInput, FilterChips, DataTable, StatusBadge } from '../components/ui.jsx';
-import { EditStockModal, ViewStockModal, NewProductModal } from '../components/modals.jsx';
+import { EditStockModal, ViewStockModal, NewProductModal, EditProductModal, ViewProductModal, ConfirmModal } from '../components/modals.jsx';
+import { CATEGORIES_LIST } from '../utils/gst.js';
 import api from '../api/axios';
 
-export function InventoryPage({ showModal }) {
+function getCategoryLabel(slugOrName) {
+    if (!slugOrName) return 'General';
+    const norm = String(slugOrName).toLowerCase().trim().replace(/\s+/g, '-');
+    const match = CATEGORIES_LIST.find(
+        c => c.slug === slugOrName || c.slug === norm || c.name.toLowerCase() === String(slugOrName).toLowerCase().trim()
+    );
+    return match ? match.name : slugOrName;
+}
+
+export function InventoryPage({ showModal, defaultTab = "products" }) {
+    const [activeTab, setActiveTab] = useState(defaultTab);
     const [inventory, setInventory] = useState([]);
+    const [allProducts, setAllProducts] = useState([]);
     const [newProducts, setNewProducts] = useState([]);
     const [newProdIndex, setNewProdIndex] = useState(0);
     const [isSlidePaused, setIsSlidePaused] = useState(false);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");
     const [schedFilter, setSchedFilter] = useState("All");
+    const [categoryFilter, setCategoryFilter] = useState("All");
     const [viewBatch, setViewBatch] = useState(null);
     const [editBatch, setEditBatch] = useState(null);
     const [showNewProductModal, setShowNewProductModal] = useState(false);
+    const [viewProduct, setViewProduct] = useState(null);
+    const [editProduct, setEditProduct] = useState(null);
+    const [productToDelete, setProductToDelete] = useState(null);
+    const [deleting, setDeleting] = useState(false);
+    const socketRef = useRef(null);
     const scheds = ["All", "OTC", "H", "H1", "X"];
+
+    useEffect(() => {
+        setActiveTab(defaultTab);
+    }, [defaultTab]);
 
     const fetchInventory = async () => {
         try {
@@ -25,9 +48,9 @@ export function InventoryPage({ showModal }) {
                 api.get('/products')
             ]);
             setInventory(batchRes.data.batches || []);
-            
-            // Get all newly added products
+
             const allProds = prodRes.data?.products || [];
+            setAllProducts(allProds);
             const newlyAdded = allProds.filter(p => p.isNewLaunch);
             setNewProducts(newlyAdded.length > 0 ? newlyAdded : allProds.slice(0, 4));
         } catch (err) {
@@ -42,9 +65,28 @@ export function InventoryPage({ showModal }) {
         const handleUpdate = () => fetchInventory();
         window.addEventListener('inventory-updated', handleUpdate);
         window.addEventListener('products-updated', handleUpdate);
+
+        const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
+        const token = localStorage.getItem('auth_token');
+        if (token) {
+            const socket = io(API_URL, {
+                auth: { token },
+                transports: ['websocket', 'polling']
+            });
+            socketRef.current = socket;
+
+            socket.on('product:new', handleUpdate);
+            socket.on('product:updated', handleUpdate);
+            socket.on('product:deleted', handleUpdate);
+            socket.on('inventory:updated', handleUpdate);
+        }
+
         return () => {
             window.removeEventListener('inventory-updated', handleUpdate);
             window.removeEventListener('products-updated', handleUpdate);
+            if (socketRef.current) {
+                socketRef.current.disconnect();
+            }
         };
     }, []);
 
@@ -57,20 +99,31 @@ export function InventoryPage({ showModal }) {
         return () => clearInterval(interval);
     }, [newProducts.length, isSlidePaused]);
 
+    // Map stock totals & batches per productId
+    const stockByProduct = {};
+    const batchesByProduct = {};
+    inventory.forEach(item => {
+        const pid = item.productId?._id || item.productId;
+        if (!pid) return;
+        stockByProduct[pid] = (stockByProduct[pid] || 0) + (item.qtyAvailable || 0);
+        if (!batchesByProduct[pid]) batchesByProduct[pid] = [];
+        batchesByProduct[pid].push(item);
+    });
+
     const mappedInventory = inventory.map(item => {
         const product = item.productId || {};
         const company = product.companyId || {};
-        
+
         const expDate = new Date(item.expiryDate);
         const today = new Date();
         const diffDays = Math.ceil((expDate - today) / (1000 * 60 * 60 * 24));
-        
+
         let status = "Active";
         if (diffDays < 0) status = "Expired";
         else if (diffDays <= 30) status = "Expiring";
 
         return {
-            _id: item._id, // Keep the actual document ID for updating
+            _id: item._id,
             id: product.sku || 'N/A',
             name: product.tradeName || 'Unknown',
             company: company.name || 'Unknown',
@@ -85,27 +138,62 @@ export function InventoryPage({ showModal }) {
         };
     });
 
-    const filtered = mappedInventory.filter(p =>
+    const filteredBatches = mappedInventory.filter(p =>
         (schedFilter === "All" || p.schedule === schedFilter) &&
-        (p.name.toLowerCase().includes(search.toLowerCase()) || p.company.toLowerCase().includes(search.toLowerCase()) || p.batch.toLowerCase().includes(search.toLowerCase()))
+        (p.name.toLowerCase().includes(search.toLowerCase()) || p.company.toLowerCase().includes(search.toLowerCase()) || p.batch.toLowerCase().includes(search.toLowerCase()) || p.id.toLowerCase().includes(search.toLowerCase()))
     );
+
+    const filteredProducts = allProducts.filter(p => {
+        const q = search.toLowerCase();
+        const companyName = (p.companyId?.name || '').toLowerCase();
+        const catLabel = getCategoryLabel(p.category).toLowerCase();
+        const matchesSearch = !q ||
+            (p.tradeName || '').toLowerCase().includes(q) ||
+            (p.genericName || '').toLowerCase().includes(q) ||
+            (p.sku || '').toLowerCase().includes(q) ||
+            companyName.includes(q) ||
+            catLabel.includes(q);
+        const matchesSched = schedFilter === "All" || (p.schedule || 'OTC') === schedFilter;
+        const normProdCat = String(p.category || '').toLowerCase().trim().replace(/\s+/g, '-');
+        const matchesCat = categoryFilter === "All" || p.category === categoryFilter || normProdCat === categoryFilter;
+        return matchesSearch && matchesSched && matchesCat;
+    });
 
     const expiring30 = mappedInventory.filter(p => p.daysToExpiry >= 0 && p.daysToExpiry <= 30).length;
     const expiring60 = mappedInventory.filter(p => p.daysToExpiry > 30 && p.daysToExpiry <= 60).length;
-    const uniqueSKUs = new Set(mappedInventory.map(p => p.id)).size;
 
     const currentNew = newProducts[newProdIndex] || newProducts[0];
     const newMargin = currentNew && currentNew.mrp > 0 && currentNew.ptr > 0
         ? (((currentNew.mrp - currentNew.ptr) / currentNew.mrp) * 100).toFixed(1)
         : null;
-    const currentNewBatches = currentNew ? inventory.filter(b => b.productId?._id === currentNew._id) : [];
+    const currentNewBatches = currentNew ? (batchesByProduct[currentNew._id] || []) : [];
     const currentNewUnits = currentNewBatches.reduce((acc, b) => acc + (b.qtyAvailable || 0), 0);
+
+    const handleDeleteProduct = async () => {
+        if (!productToDelete) return;
+        try {
+            setDeleting(true);
+            await api.delete(`/products/${productToDelete._id}`);
+            setAllProducts(prev => prev.filter(p => p._id !== productToDelete._id));
+            setInventory(prev => prev.filter(b => (b.productId?._id || b.productId) !== productToDelete._id));
+            window.dispatchEvent(new Event('inventory-updated'));
+            window.dispatchEvent(new Event('products-updated'));
+            setProductToDelete(null);
+        } catch (err) {
+            console.error('Failed to delete product:', err);
+            alert(err.response?.data?.message || 'Failed to delete product');
+        } finally {
+            setDeleting(false);
+        }
+    };
 
     return (
         <div>
             <PageHeader
-                title="Inventory"
-                subtitle="Batch-level stock · FEFO allocation · expiry tracking"
+                title={activeTab === "products" ? "Products & Catalog" : "Inventory"}
+                subtitle={activeTab === "products"
+                    ? "Master product catalog · View, add, edit & delete products synced with Website"
+                    : "Batch-level stock · FEFO allocation · expiry tracking"}
                 action="Add stock / GRN"
                 onAction={showModal}
                 extraActions={
@@ -207,7 +295,7 @@ export function InventoryPage({ showModal }) {
                                         </span>
                                     )}
                                     <span style={{ fontSize: 10, fontWeight: 600, background: "rgba(52, 211, 153, 0.2)", color: "#6EE7B7", border: "1px solid rgba(52, 211, 153, 0.3)", padding: "1px 6px", borderRadius: 4 }}>
-                                        {currentNew.category || "Counter Products"}
+                                        {getCategoryLabel(currentNew.category)}
                                     </span>
                                 </div>
                                 <div style={{ fontSize: 11, color: "#A7F3D0", marginTop: 2, fontWeight: 500 }}>
@@ -224,11 +312,12 @@ export function InventoryPage({ showModal }) {
                         </div>
 
                         {/* Right Pricing & Stock Info */}
-                        <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
                             <div style={{ textAlign: "right" }}>
                                 <div style={{ fontSize: 10, textTransform: "uppercase", color: "rgba(255,255,255,0.6)", fontWeight: 600 }}>Commercials</div>
                                 <div style={{ fontSize: 14, fontWeight: 700, color: B.white }}>
-                                    MRP: ₹{currentNew.mrp} <span style={{ fontSize: 12, color: "#6EE7B7", marginLeft: 4 }}>PTR: ₹{currentNew.ptr}</span>
+                                    <span style={{ textDecoration: "line-through", opacity: 0.65, fontSize: 12, marginRight: 6 }}>₹{currentNew.mrp}</span>
+                                    <span style={{ color: "#6EE7B7" }}>₹{currentNew.ptr}</span>
                                 </div>
                                 {newMargin && (
                                     <div style={{ fontSize: 10, color: "#34D399", fontWeight: 600 }}>
@@ -246,6 +335,26 @@ export function InventoryPage({ showModal }) {
                                     {currentNewBatches.length} batch{currentNewBatches.length === 1 ? "" : "es"} logged
                                 </div>
                             </div>
+
+                            <button
+                                onClick={() => setEditProduct(currentNew)}
+                                style={{
+                                    background: "rgba(255, 255, 255, 0.16)",
+                                    color: B.white,
+                                    border: "1px solid rgba(255,255,255,0.28)",
+                                    borderRadius: 8,
+                                    padding: "7px 11px",
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: 5,
+                                    fontFamily: "inherit"
+                                }}
+                            >
+                                <i className="ti ti-edit" style={{ fontSize: 12 }} /> Edit
+                            </button>
 
                             <button
                                 onClick={showModal}
@@ -296,30 +405,166 @@ export function InventoryPage({ showModal }) {
             )}
 
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(140px,1fr))", gap: 10, marginBottom: 14 }}>
-                <KPICard icon="ti-package" label="Total SKUs" value={uniqueSKUs} sub="in active stock" accent={B.navy} />
-                <KPICard icon="ti-alert-circle" label="Expiring < 30 days" value={expiring30} sub="Immediate action" accent={B.red} subColor={B.red} />
-                <KPICard icon="ti-clock" label="Expiring < 60 days" value={expiring60} sub="Plan returns" accent={B.amber} subColor={B.amber} />
-                <KPICard icon="ti-arrow-down" label="Below reorder level" value="0" sub="Setup required" accent={B.amber} subColor={B.amber} />
+                <KPICard icon="ti-box" label="Total Products" value={allProducts.length} sub="in master catalog" accent={B.navy} onClick={() => setActiveTab("products")} />
+                <KPICard icon="ti-package" label="Active Batches" value={mappedInventory.length} sub="warehouse lots" accent="#059669" onClick={() => setActiveTab("batches")} />
+                <KPICard icon="ti-alert-circle" label="Expiring < 30 days" value={expiring30} sub="Immediate action" accent={B.red} subColor={B.red} onClick={() => setActiveTab("batches")} />
+                <KPICard icon="ti-clock" label="Expiring < 60 days" value={expiring60} sub="Plan returns" accent={B.amber} subColor={B.amber} onClick={() => setActiveTab("batches")} />
             </div>
+
             <Card>
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-                    <SearchInput value={search} onChange={setSearch} placeholder="Search product, company, or batch no…" />
-                    <button style={{ padding: "6px 12px", border: `1px solid ${B.border}`, borderRadius: 8, background: B.white, fontSize: 11, color: B.textSecondary, cursor: "pointer", fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
-                        <i className="ti ti-download" style={{ fontSize: 12 }} aria-hidden="true" /> Export
-                    </button>
+                {/* Tab Switcher */}
+                <div style={{ display: "flex", gap: 8, marginBottom: 14, borderBottom: `1px solid ${B.border}`, paddingBottom: 12, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <button
+                            onClick={() => setActiveTab("products")}
+                            style={{
+                                padding: "7px 14px",
+                                borderRadius: 8,
+                                border: `1px solid ${activeTab === "products" ? B.navy : B.border}`,
+                                background: activeTab === "products" ? B.navy : B.white,
+                                color: activeTab === "products" ? B.white : B.textSecondary,
+                                fontSize: 12,
+                                fontWeight: 600,
+                                cursor: "pointer",
+                                fontFamily: "inherit",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 6
+                            }}
+                        >
+                            <i className="ti ti-box" style={{ fontSize: 14 }} />
+                            Product List ({allProducts.length})
+                        </button>
+                        <button
+                            onClick={() => setActiveTab("batches")}
+                            style={{
+                                padding: "7px 14px",
+                                borderRadius: 8,
+                                border: `1px solid ${activeTab === "batches" ? B.navy : B.border}`,
+                                background: activeTab === "batches" ? B.navy : B.white,
+                                color: activeTab === "batches" ? B.white : B.textSecondary,
+                                fontSize: 12,
+                                fontWeight: 600,
+                                cursor: "pointer",
+                                fontFamily: "inherit",
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 6
+                            }}
+                        >
+                            <i className="ti ti-stack-2" style={{ fontSize: 14 }} />
+                            Batch Stock ({mappedInventory.length})
+                        </button>
+                    </div>
+                    <div style={{ fontSize: 11, color: B.textMuted }}>
+                        {activeTab === "products"
+                            ? `Showing ${filteredProducts.length} of ${allProducts.length} products`
+                            : `Showing ${filteredBatches.length} of ${mappedInventory.length} batches`}
+                    </div>
+                </div>
+
+                {/* Search & Filters */}
+                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12, alignItems: "center" }}>
+                    <SearchInput
+                        value={search}
+                        onChange={setSearch}
+                        placeholder={activeTab === "products" ? "Search product, salt, SKU, category, or company…" : "Search product, company, or batch no…"}
+                    />
+                    {activeTab === "products" && (
+                        <select
+                            value={categoryFilter}
+                            onChange={e => setCategoryFilter(e.target.value)}
+                            style={{
+                                height: 34,
+                                border: `1px solid ${B.border}`,
+                                borderRadius: 8,
+                                background: B.white,
+                                fontSize: 12,
+                                color: B.textPrimary,
+                                padding: "0 10px",
+                                fontFamily: "inherit",
+                                maxWidth: 220
+                            }}
+                        >
+                            <option value="All">All Categories ({CATEGORIES_LIST.length})</option>
+                            {CATEGORIES_LIST.map(cat => (
+                                <option key={cat.slug} value={cat.slug}>{cat.name}</option>
+                            ))}
+                        </select>
+                    )}
                 </div>
                 <FilterChips options={scheds} active={schedFilter} onChange={setSchedFilter} />
+
                 {loading ? (
                     <div style={{ padding: "40px", textAlign: "center", color: B.textSecondary, fontSize: 14 }}>
                         <i className="ti ti-loader" style={{ display: "inline-block", animation: "spin 1s linear infinite", fontSize: 24, marginBottom: 10 }}></i>
-                        <div>Loading inventory batches...</div>
+                        <div>Loading {activeTab === "products" ? "product catalog..." : "inventory batches..."}</div>
                     </div>
+                ) : activeTab === "products" ? (
+                    <DataTable
+                        headers={["SKU", "Product Name", "Category", "Company", "Packing", "MRP", "PTR", "GST", "Stock", "Schedule", "Actions"]}
+                        emptyText="No products found"
+                        rows={filteredProducts.map((p, i) => {
+                            const totalStock = stockByProduct[p._id] || 0;
+                            return (
+                                <tr key={p._id || i} style={{ borderBottom: `1px solid ${B.border}`, background: i % 2 === 0 ? B.white : B.surface }}>
+                                    <td style={{ padding: "8px 10px", color: B.textMuted, fontSize: 11, fontFamily: "monospace" }}>{p.sku || 'N/A'}</td>
+                                    <td style={{ padding: "8px 10px" }}>
+                                        <div style={{ fontWeight: 600, color: B.textPrimary, display: "flex", alignItems: "center", gap: 6 }}>
+                                            <span>{p.tradeName}</span>
+                                            {p.isNewLaunch && (
+                                                <span style={{ fontSize: 9, fontWeight: 700, padding: "1px 5px", borderRadius: 4, background: "#DCFCE7", color: "#15803D" }}>NEW</span>
+                                            )}
+                                        </div>
+                                        {p.genericName && (
+                                            <div style={{ fontSize: 10, color: B.textMuted }}>{p.genericName}</div>
+                                        )}
+                                    </td>
+                                    <td style={{ padding: "8px 10px", fontSize: 11, color: B.textSecondary }}>{getCategoryLabel(p.category)}</td>
+                                    <td style={{ padding: "8px 10px", color: B.textSecondary }}>{p.companyId?.name || 'Aadya Pharma'}</td>
+                                    <td style={{ padding: "8px 10px", fontSize: 11, color: B.textSecondary }}>{p.packing || 'Standard Pack'}</td>
+                                    <td style={{ padding: "8px 10px", fontSize: 11, color: B.textMuted, textDecoration: "line-through" }}>₹{p.mrp}</td>
+                                    <td style={{ padding: "8px 10px", fontWeight: 600, color: B.navy }}>₹{p.ptr}</td>
+                                    <td style={{ padding: "8px 10px", fontSize: 11, color: B.textSecondary }}>{p.gstRate ?? 5}%</td>
+                                    <td style={{ padding: "8px 10px", fontWeight: 600, color: totalStock > 0 ? "#059669" : B.amber }}>
+                                        {totalStock > 0 ? totalStock.toLocaleString() : "0 (No batch)"}
+                                    </td>
+                                    <td style={{ padding: "8px 10px" }}><StatusBadge status={p.schedule || 'OTC'} /></td>
+                                    <td style={{ padding: "8px 10px" }}>
+                                        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                                            <i
+                                                onClick={() => setViewProduct(p)}
+                                                className="ti ti-eye"
+                                                title="View Product"
+                                                style={{ fontSize: 15, color: B.navyMid, cursor: "pointer" }}
+                                                aria-label="View product"
+                                            />
+                                            <i
+                                                onClick={() => setEditProduct(p)}
+                                                className="ti ti-edit"
+                                                title="Edit Product"
+                                                style={{ fontSize: 15, color: B.textSecondary, cursor: "pointer" }}
+                                                aria-label="Edit product"
+                                            />
+                                            <i
+                                                onClick={() => setProductToDelete(p)}
+                                                className="ti ti-trash"
+                                                title="Delete Product"
+                                                style={{ fontSize: 15, color: B.red, cursor: "pointer" }}
+                                                aria-label="Delete product"
+                                            />
+                                        </div>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    />
                 ) : (
                     <DataTable
                         headers={["SKU", "Product name", "Company", "Batch no.", "Stock", "Expiry", "Schedule", "Status", "Rack", "Actions"]}
                         emptyText="No batches found"
-                        rows={filtered.map((p, i) => (
-                            <tr key={i} style={{ borderBottom: `1px solid ${B.border}`, background: p.status === "Expiring" || p.status === "Expired" ? "#FFF8F8" : i % 2 === 0 ? B.white : B.surface }}>
+                        rows={filteredBatches.map((p, i) => (
+                            <tr key={p._id || i} style={{ borderBottom: `1px solid ${B.border}`, background: p.status === "Expiring" || p.status === "Expired" ? "#FFF8F8" : i % 2 === 0 ? B.white : B.surface }}>
                                 <td style={{ padding: "8px 10px", color: B.textMuted, fontSize: 11 }}>{p.id}</td>
                                 <td style={{ padding: "8px 10px", fontWeight: 500 }}>{p.name}</td>
                                 <td style={{ padding: "8px 10px", color: B.textSecondary }}>{p.company}</td>
@@ -331,8 +576,8 @@ export function InventoryPage({ showModal }) {
                                 <td style={{ padding: "8px 10px", color: B.textMuted, fontFamily: "monospace", fontSize: 11 }}>{p.rack}</td>
                                 <td style={{ padding: "8px 10px" }}>
                                     <div style={{ display: "flex", gap: 8 }}>
-                                        <i onClick={() => setViewBatch(p)} className="ti ti-eye" style={{ fontSize: 15, color: B.navyMid, cursor: "pointer" }} aria-label="View" />
-                                        <i onClick={() => setEditBatch(p)} className="ti ti-edit" style={{ fontSize: 15, color: B.textSecondary, cursor: "pointer" }} aria-label="Edit" />
+                                        <i onClick={() => setViewBatch(p)} className="ti ti-eye" title="View Batch" style={{ fontSize: 15, color: B.navyMid, cursor: "pointer" }} aria-label="View" />
+                                        <i onClick={() => setEditBatch(p)} className="ti ti-edit" title="Edit Batch" style={{ fontSize: 15, color: B.textSecondary, cursor: "pointer" }} aria-label="Edit" />
                                     </div>
                                 </td>
                             </tr>
@@ -340,12 +585,43 @@ export function InventoryPage({ showModal }) {
                     />
                 )}
             </Card>
+
             {editBatch && <EditStockModal batchData={editBatch} onClose={() => setEditBatch(null)} />}
             {viewBatch && <ViewStockModal batchData={viewBatch} onClose={() => setViewBatch(null)} />}
             {showNewProductModal && (
                 <NewProductModal
                     onClose={() => setShowNewProductModal(false)}
-                    onProductCreated={() => fetchInventory()}
+                    onProductCreated={() => {
+                        setActiveTab("products");
+                        fetchInventory();
+                    }}
+                />
+            )}
+            {viewProduct && (
+                <ViewProductModal
+                    product={viewProduct}
+                    totalStock={stockByProduct[viewProduct._id] || 0}
+                    batches={batchesByProduct[viewProduct._id] || []}
+                    onClose={() => setViewProduct(null)}
+                    onEdit={(prod) => setEditProduct(prod)}
+                />
+            )}
+            {editProduct && (
+                <EditProductModal
+                    product={editProduct}
+                    existingBatch={(batchesByProduct[editProduct._id] || [])[0] || null}
+                    onClose={() => setEditProduct(null)}
+                    onProductUpdated={() => fetchInventory()}
+                />
+            )}
+            {productToDelete && (
+                <ConfirmModal
+                    title="Delete Product?"
+                    message={`Are you sure you want to delete "${productToDelete.tradeName}" (${productToDelete.sku})? This will remove the product from the Admin Catalog, Inventory Batches, and Website.`}
+                    confirmText={deleting ? "Deleting..." : "Delete Product"}
+                    confirmColor={B.red}
+                    onConfirm={handleDeleteProduct}
+                    onCancel={() => !deleting && setProductToDelete(null)}
                 />
             )}
         </div>

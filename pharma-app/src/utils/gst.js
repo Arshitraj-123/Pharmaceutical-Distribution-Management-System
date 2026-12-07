@@ -1,5 +1,6 @@
 /**
- * Confirmed GST tax slab mapping for 25 pharmaceutical & healthcare categories
+ * Confirmed GST tax slab mapping for 42 pharmaceutical & healthcare categories
+ * (25 original + 17 newly added dosage & therapeutic categories)
  * In accordance with latest GST Council recommendations (56th GST Council).
  */
 
@@ -78,6 +79,57 @@ export const CATEGORY_GST_RATES = {
 
   // 25. Lotion: 18% — generally 18%
   "lotion": 18,
+
+  // 26. Tablet: 5% — medicinal tablets
+  "tablet": 5,
+
+  // 27. Tablets: 5% — medicinal tablets
+  "tablets": 5,
+
+  // 28. Capsule: 5% — medicinal capsules
+  "capsule": 5,
+
+  // 29. Softgel Capsule: 5% — softgel medicinal capsules
+  "softgel-capsule": 5,
+
+  // 30. Tablet Kit: 5% — medicinal combi-kit tablets
+  "tablet-kit": 5,
+
+  // 31. Oral Syrup: 5% — medicinal oral syrups
+  "oral-syrup": 5,
+
+  // 32. Oral Syp: 5% — medicinal oral syrups
+  "oral-syp": 5,
+
+  // 33. Oral Dry Syrup: 5% — paediatric/reconstitutable dry syrups
+  "oral-dry-syrup": 5,
+
+  // 34. Oral Suspension: 5% — medicinal oral suspensions
+  "oral-suspension": 5,
+
+  // 35. Oral Solution: 5% — medicinal oral solutions
+  "oral-solution": 5,
+
+  // 36. Parenteral-Dry Injection: 5% — sterile dry powder injections
+  "parenteral-dry-injection": 5,
+
+  // 37. Parenteral-Liquid Injection: 5% — liquid parenteral injections
+  "parenteral-liquid-injection": 5,
+
+  // 38. Parenteral- Injection: 5% — parenteral injections
+  "parenteral-injection": 5,
+
+  // 39. Topical Spray: 5% — medicated topical sprays
+  "topical-spray": 5,
+
+  // 40. Topical Solution: 5% — medicated topical solutions
+  "topical-solution": 5,
+
+  // 41. Oro-Dento Mouth Paint: 5% — dental & oral mucosal paint
+  "oro-dento-mouth-paint": 5,
+
+  // 42. Respiratory- Nasal Spray: 5% — nasal & respiratory sprays
+  "respiratory-nasal-spray": 5,
 };
 
 export const CATEGORIES_LIST = [
@@ -106,6 +158,23 @@ export const CATEGORIES_LIST = [
   { id: 23, name: "Cosmetics & Others", slug: "cosmetics-and-others", rate: "18%", rateNum: 18, notes: "General cosmetics & specified products" },
   { id: 24, name: "Ointment", slug: "ointment", rate: "5%", rateNum: 5, notes: "Medicinal ointments" },
   { id: 25, name: "Lotion", slug: "lotion", rate: "18%", rateNum: 18, notes: "Topical lotions & skincare" },
+  { id: 26, name: "Tablet", slug: "tablet", rate: "5%", rateNum: 5, notes: "Medicinal oral tablets" },
+  { id: 27, name: "Tablets", slug: "tablets", rate: "5%", rateNum: 5, notes: "Medicinal tablet range" },
+  { id: 28, name: "Capsule", slug: "capsule", rate: "5%", rateNum: 5, notes: "Medicinal hard gelatin capsules" },
+  { id: 29, name: "Softgel Capsule", slug: "softgel-capsule", rate: "5%", rateNum: 5, notes: "Softgel medicinal capsules" },
+  { id: 30, name: "Tablet Kit", slug: "tablet-kit", rate: "5%", rateNum: 5, notes: "Combi-pack tablet kits" },
+  { id: 31, name: "Oral Syrup", slug: "oral-syrup", rate: "5%", rateNum: 5, notes: "Medicinal oral syrups" },
+  { id: 32, name: "Oral Syp", slug: "oral-syp", rate: "5%", rateNum: 5, notes: "Medicinal oral syrups (Syp)" },
+  { id: 33, name: "Oral Dry Syrup", slug: "oral-dry-syrup", rate: "5%", rateNum: 5, notes: "Dry powder for oral suspension/syrup" },
+  { id: 34, name: "Oral Suspension", slug: "oral-suspension", rate: "5%", rateNum: 5, notes: "Medicinal oral suspensions" },
+  { id: 35, name: "Oral Solution", slug: "oral-solution", rate: "5%", rateNum: 5, notes: "Medicinal oral solutions" },
+  { id: 36, name: "Parenteral-Dry Injection", slug: "parenteral-dry-injection", rate: "5%", rateNum: 5, notes: "Sterile dry powder injections" },
+  { id: 37, name: "Parenteral-Liquid Injection", slug: "parenteral-liquid-injection", rate: "5%", rateNum: 5, notes: "Liquid ampoule & vial injections" },
+  { id: 38, name: "Parenteral- Injection", slug: "parenteral-injection", rate: "5%", rateNum: 5, notes: "Parenteral injectable formulations" },
+  { id: 39, name: "Topical Spray", slug: "topical-spray", rate: "5%", rateNum: 5, notes: "Medicated topical & pain-relief sprays" },
+  { id: 40, name: "Topical Solution", slug: "topical-solution", rate: "5%", rateNum: 5, notes: "Medicated topical solutions" },
+  { id: 41, name: "Oro-Dento Mouth Paint", slug: "oro-dento-mouth-paint", rate: "5%", rateNum: 5, notes: "Oral & dental mucosal paint" },
+  { id: 42, name: "Respiratory- Nasal Spray", slug: "respiratory-nasal-spray", rate: "5%", rateNum: 5, notes: "Respiratory & nasal spray formulations" },
 ];
 
 /**
@@ -195,6 +264,38 @@ export function getCategoryGstRate(category, productName = "") {
     "ointments": 5,
     "lotion": 18,
     "lotions": 18,
+    "tablet": 5,
+    "tablets": 5,
+    "capsule": 5,
+    "capsules": 5,
+    "softgel capsule": 5,
+    "softgel-capsule": 5,
+    "tablet kit": 5,
+    "tablet-kit": 5,
+    "oral syrup": 5,
+    "oral-syrup": 5,
+    "oral syp": 5,
+    "oral-syp": 5,
+    "oral dry syrup": 5,
+    "oral-dry-syrup": 5,
+    "oral suspension": 5,
+    "oral-suspension": 5,
+    "oral solution": 5,
+    "oral-solution": 5,
+    "parenteral-dry injection": 5,
+    "parenteral-dry-injection": 5,
+    "parenteral-liquid injection": 5,
+    "parenteral-liquid-injection": 5,
+    "parenteral- injection": 5,
+    "parenteral-injection": 5,
+    "topical spray": 5,
+    "topical-spray": 5,
+    "topical solution": 5,
+    "topical-solution": 5,
+    "oro-dento mouth paint": 5,
+    "oro-dento-mouth-paint": 5,
+    "respiratory- nasal spray": 5,
+    "respiratory-nasal-spray": 5,
   };
 
   const rawClean = (category || "").toLowerCase().trim();

@@ -85,7 +85,8 @@ export default function App() {
     const PAGES = {
         dashboard: <DashboardPage setPage={setPage} showModal={() => setShowModal(true)} currentUser={currentUser} />,
         orders: <OrdersPage showModal={() => setShowModal(true)} />,
-        inventory: <InventoryPage showModal={() => setShowStockModal(true)} />,
+        products: <InventoryPage showModal={() => setShowStockModal(true)} defaultTab="products" />,
+        inventory: <InventoryPage showModal={() => setShowStockModal(true)} defaultTab="batches" />,
         delivery: <DeliveryPage showModal={() => setShowDispatchModal(true)} />,
         retailers: <RetailersPage showModal={() => setShowRetailerModal(true)} />,
         purchase: <PurchasePage showModal={() => setShowStockModal(true)} />,

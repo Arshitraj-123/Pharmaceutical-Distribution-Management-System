@@ -1,5 +1,6 @@
 /**
- * Confirmed GST tax slab mapping for 25 pharmaceutical & healthcare categories
+ * Confirmed GST tax slab mapping for 42 pharmaceutical & healthcare categories
+ * (25 original + 17 newly added dosage & therapeutic categories)
  * In accordance with latest GST Council recommendations (56th GST Council).
  */
 
@@ -78,6 +79,25 @@ const CATEGORY_GST_RATES = {
 
   // 25. Lotion: 18% — generally 18%
   "lotion": 18,
+
+  // 26-42: Newly added dosage & therapeutic medicinal categories (5%)
+  "tablet": 5,
+  "tablets": 5,
+  "capsule": 5,
+  "softgel-capsule": 5,
+  "tablet-kit": 5,
+  "oral-syrup": 5,
+  "oral-syp": 5,
+  "oral-dry-syrup": 5,
+  "oral-suspension": 5,
+  "oral-solution": 5,
+  "parenteral-dry-injection": 5,
+  "parenteral-liquid-injection": 5,
+  "parenteral-injection": 5,
+  "topical-spray": 5,
+  "topical-solution": 5,
+  "oro-dento-mouth-paint": 5,
+  "respiratory-nasal-spray": 5,
 };
 
 /**
@@ -172,6 +192,38 @@ function getGstRate(category, productName = "") {
     "ointments": 5,
     "lotion": 18,
     "lotions": 18,
+    "tablet": 5,
+    "tablets": 5,
+    "capsule": 5,
+    "capsules": 5,
+    "softgel capsule": 5,
+    "softgel-capsule": 5,
+    "tablet kit": 5,
+    "tablet-kit": 5,
+    "oral syrup": 5,
+    "oral-syrup": 5,
+    "oral syp": 5,
+    "oral-syp": 5,
+    "oral dry syrup": 5,
+    "oral-dry-syrup": 5,
+    "oral suspension": 5,
+    "oral-suspension": 5,
+    "oral solution": 5,
+    "oral-solution": 5,
+    "parenteral-dry injection": 5,
+    "parenteral-dry-injection": 5,
+    "parenteral-liquid injection": 5,
+    "parenteral-liquid-injection": 5,
+    "parenteral- injection": 5,
+    "parenteral-injection": 5,
+    "topical spray": 5,
+    "topical-spray": 5,
+    "topical solution": 5,
+    "topical-solution": 5,
+    "oro-dento mouth paint": 5,
+    "oro-dento-mouth-paint": 5,
+    "respiratory- nasal spray": 5,
+    "respiratory-nasal-spray": 5,
   };
 
   const rawClean = (category || "").toLowerCase().trim();

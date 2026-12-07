@@ -4,6 +4,7 @@ export const NAV_SECTIONS = [
         items: [
             { id: "dashboard", label: "Dashboard", icon: "ti-layout-dashboard" },
             { id: "orders", label: "Orders", icon: "ti-shopping-cart" },
+            { id: "products", label: "Products", icon: "ti-box" },
             { id: "inventory", label: "Inventory", icon: "ti-package" },
             { id: "delivery", label: "Delivery", icon: "ti-truck-delivery" },
         ]
