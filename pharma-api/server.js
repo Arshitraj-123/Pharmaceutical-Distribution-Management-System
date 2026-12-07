@@ -444,18 +444,18 @@ function findFileShallow(baseDir, targetName, maxDepth = 3, currentDepth = 0) {
 const cachedExtraRoots = new Set();
 const getCandidateStaticRoots = () => {
   const dirs = [
+    path.join(__dirname, 'dist'),
+    path.join(process.cwd(), 'dist'),
+    __dirname,
+    process.cwd(),
     PUBLIC_HTML_PATH,
     path.join(PUBLIC_HTML_PATH, 'dist'),
-    __dirname,
-    path.join(__dirname, 'dist'),
     path.join(__dirname, 'public_html'),
     path.join(__dirname, 'public_html', 'dist'),
     path.join(__dirname, '..'),
     path.join(__dirname, '..', 'dist'),
     path.join(__dirname, '..', 'public_html'),
     path.join(__dirname, '..', 'public_html', 'dist'),
-    process.cwd(),
-    path.join(process.cwd(), 'dist'),
     path.join(process.cwd(), 'public_html'),
     path.join(process.cwd(), 'public_html', 'dist'),
     '/home/u777107112/public_html',
@@ -772,12 +772,12 @@ mongoose.connection.once('open', () => {
 if (IS_PIPE_OR_SOCKET) {
   server.listen(PORT, () => {
     console.log(`Backend server running on Hostinger socket/pipe: ${PORT} [${process.env.NODE_ENV}]`);
-    console.log(`Serving static frontends from: ${PUBLIC_HTML_PATH}`);
+    console.log(`Serving static frontends from: ${getCandidateStaticRoots()[0] || PUBLIC_HTML_PATH}`);
   });
 } else {
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Backend server running on http://0.0.0.0:${PORT} [${process.env.NODE_ENV}]`);
-    console.log(`Serving static frontends from: ${PUBLIC_HTML_PATH}`);
+    console.log(`Serving static frontends from: ${getCandidateStaticRoots()[0] || PUBLIC_HTML_PATH}`);
   });
 }
 
